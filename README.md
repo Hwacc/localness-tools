@@ -6,9 +6,8 @@ Client tooling for [Localness](https://github.com/Hwacc/localness), the screensh
 
 A pnpm workspace; each package lives under `packages/`.
 
-
 | Package                              | Status    | What it is                                                                                         |
-| -------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------- |
+| ------------------------------------ | --------- | -------------------------------------------------------------------------------------------------- |
 | [`@localness/sdk`](packages/sdk)     | Published | Typed `/api/v1` client with a pluggable cache, change detection, locale-file sync and review logic |
 | [`@localness/cli`](packages/cli)     | Published | `localness` command: compare, pull, push and review locale files; `--json` output for agents       |
 | [VS Code extension](packages/vscode) | Published | Hover, inline hints, diagnostics, key browser, translation editing, text extraction and file sync  |
@@ -36,9 +35,8 @@ See the package READMEs for usage: [`packages/sdk`](packages/sdk/README.md), [`p
 
 `@localness/sdk` and `@localness/cli` are published to npm by [`.github/workflows/release.yml`](.github/workflows/release.yml) through npm trusted publishing. Push a tag; the workflow sets the `version` from it, publishes, then commits the new `version` to `main`:
 
-
 | Tag             | Publishes                                                      |
-| ----------------- | ---------------------------------------------------------------- |
+| --------------- | -------------------------------------------------------------- |
 | `sdk@x.y.z`     | `@localness/sdk` at `x.y.z`                                    |
 | `cli@x.y.z`     | `@localness/cli` at `x.y.z`                                    |
 | `vx.y.z`        | Both at `x.y.z`                                                |
