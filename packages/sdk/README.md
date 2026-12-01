@@ -1,6 +1,6 @@
 # @localness/sdk
 
-Typed client, cache layer and change detection for the [Localness](https://github.com/Hwacc/localness) public `/api/v1`.
+Typed client, cache layer, change detection and locale-file sync for the [Localness](https://github.com/Hwacc/localness) public `/api/v1`.
 
 - Node >= 18 and the VS Code extension host; no browser-only APIs.
 - ESM and CJS builds, strict TypeScript types.
@@ -218,10 +218,18 @@ if (!check.expired && check.stale.length === 0) {
 
 `PULL_KINDS` / `SYNC_PULL_KINDS` / `FORCED_PULL_KINDS` and `PUSH_KINDS` / `FORCED_PUSH_KINDS` are the kind sets the CLI uses. Push plans live in `.localness/plans/`, expire after an hour, hold at most 200 keys and are bound to the base URL, project and `content`. `prunePlans` deletes expired ones (the CLI runs it on `push`, `sync` and `apply` without an id). `applyPush` creates new keys, then updates drafts with the draft text read by `checkPlan` as `expected`, and stops at the first error. `diffLocaleTexts`, `fetchPlatformTexts`, `readLocalFiles` and `parseConfig` are exported for other flows. The config's `release` labels the keys a push creates: `resolveRelease(loaded, client)` turns it into `{ id, name }` (null when unset, an error when the project lacks it), passed as `planPush(…, { release })`. `writeConfigFields(path, fields)` rewrites config fields in place, keeping the others and their order; an `undefined` value removes the field. Keys of unnamed drafts are skipped; `content: "draft"` compares draft text instead of published text.
 
+## Review pages (`@localness/sdk/review`)
+
+The data model behind `localness review`, shared by the CLI and the VS Code extension; it has no Node-only imports, so a page can use it. There are three kinds of review, each a document (`ReviewDoc`) with decisions and a result:
+
+- `extract`: per hardcoded text, reuse a key, create one or skip (`ReviewItemInput`, `ReviewRow`, `ReviewDecision`).
+- `resolve`: the differences a person must decide. `buildResolveRows(source)` builds the rows from a comparison, `resolveActions` says which of `pull`, `push`, `prune` and `skip` a difference may take, `checkResolveDecisions` rejects decisions that cannot stand, and `resolveCommands` turns approved decisions into CLI commands. `newerSide(kind)` tells which side holds the newer text.
+- `plan`: approval of saved push plans. `buildPlanSection` shows a plan with what it would overwrite, `checkPlanDecisions` validates the choices and `narrowPlan` reduces a plan to what the person kept.
+
 ## Testing
 
 Pass `fetch` to `createClient` to supply your own implementation, for example a mock.
 
 ## Contract types
 
-Response types come from `@localness/contract` (>= 0.4.1, which includes `GET /api/v1/keys/states` and `meta.sourceLocale`) and are re-exported.
+Response types come from `@localness/contract` (>= 0.6.0) and are re-exported.
