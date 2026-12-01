@@ -57,6 +57,8 @@ const GROUP_PULL_KINDS = new Set<DiffKind>([...PULL_KINDS, 'platform-deleted'])
 type Node =
   | { type: 'group'; kind: DiffKind; entries: DiffEntry[] }
   | { type: 'entry'; entry: DiffEntry }
+  | { type: 'warnings'; warnings: string[] }
+  | { type: 'warning'; text: string }
 
 const pullable = (entry: DiffEntry) =>
   entry.platform !== null || entry.kind === 'platform-deleted'
@@ -110,14 +112,37 @@ class SyncTreeProvider implements vscode.TreeDataProvider<Node> {
     if (node?.type === 'group') {
       return node.entries.map((entry) => ({ type: 'entry', entry }))
     }
+    if (node?.type === 'warnings') {
+      return node.warnings.map((text) => ({ type: 'warning', text }))
+    }
     if (node) return []
-    return KIND_ORDER.flatMap((kind) => {
+    const groups = KIND_ORDER.flatMap((kind): Node[] => {
       const found = entries.filter((entry) => entry.kind === kind)
       return found.length > 0 ? [{ type: 'group', kind, entries: found }] : []
     })
+    const warnings = this.comparison?.warnings ?? []
+    return warnings.length > 0
+      ? [...groups, { type: 'warnings', warnings }]
+      : groups
   }
 
   getTreeItem(node: Node): vscode.TreeItem {
+    if (node.type === 'warnings') {
+      const item = new vscode.TreeItem(
+        'Warnings',
+        vscode.TreeItemCollapsibleState.Collapsed,
+      )
+      item.id = 'warnings'
+      item.description = String(node.warnings.length)
+      item.iconPath = new vscode.ThemeIcon('info')
+      return item
+    }
+    if (node.type === 'warning') {
+      const item = new vscode.TreeItem(node.text)
+      item.tooltip = node.text
+      item.iconPath = new vscode.ThemeIcon('warning')
+      return item
+    }
     if (node.type === 'group') {
       const { label, icon } = KIND_GROUPS[node.kind]
       const item = new vscode.TreeItem(
@@ -237,7 +262,7 @@ export function registerSyncView(
       message ??
       (comparison && comparison.entries.length === 0
         ? `The locale files match the remote ${comparison.content} text.`
-        : comparison?.warnings.join(' ') || undefined)
+        : undefined)
   }
 
   const refresh = async () => {
@@ -490,7 +515,8 @@ export function registerSyncView(
         kinds.includes(entry.kind),
       )
     }
-    return (node.type === 'group' ? node.entries : [node.entry]).filter(take)
+    if (node.type === 'group') return node.entries.filter(take)
+    return node.type === 'entry' ? [node.entry].filter(take) : []
   }
 
   const openFile = async (entry: DiffEntry) => {
