@@ -14,7 +14,8 @@ if (!tag || !apiKey || !outFile) {
   process.exit(1)
 }
 
-const git = (...args) => execFileSync('git', args, { cwd: repoDir, encoding: 'utf8' }).trim()
+const git = (...args) =>
+  execFileSync('git', args, { cwd: repoDir, encoding: 'utf8' }).trim()
 
 // versionsort.suffix makes v1.0.0 sort above v1.0.0-rc.N. The base is the tag just
 // below the current one; a stable release skips pre-releases so it covers the whole cycle.
@@ -22,12 +23,26 @@ const stable = !tag.includes('-')
 // Tags are vX.Y.Z (all packages) or <pkg>@X.Y.Z (only packages/<pkg>).
 const prefix = tag.replace(/\d.*$/, '')
 const scope = prefix === 'v' ? '.' : `packages/${prefix.replace(/@$/, '')}`
-const tags = git('-c', 'versionsort.suffix=-', 'tag', '--list', `${prefix}[0-9]*`, '--sort=-version:refname')
+const tags = git(
+  '-c',
+  'versionsort.suffix=-',
+  'tag',
+  '--list',
+  `${prefix}[0-9]*`,
+  '--sort=-version:refname',
+)
   .split('\n')
   .filter((t) => t && !(stable && t.includes('-')))
 const prev = tags[tags.indexOf(tag) + 1]
 const range = prev ? `${prev}..${tag}` : tag
-const commits = git('log', '--no-merges', '--pretty=format:%s', range, '--', scope)
+const commits = git(
+  'log',
+  '--no-merges',
+  '--pretty=format:%s',
+  range,
+  '--',
+  scope,
+)
   .split('\n')
   .filter((s) => s && !s.startsWith('chore(release)'))
 
@@ -60,7 +75,9 @@ try {
     local: { cwd: repoDir },
   })
 } catch (err) {
-  console.error(`agent failed: ${err?.name}: ${err?.message} (status=${err?.status}, code=${err?.code}, endpoint=${err?.endpoint})`)
+  console.error(
+    `agent failed: ${err?.name}: ${err?.message} (status=${err?.status}, code=${err?.code}, endpoint=${err?.endpoint})`,
+  )
   process.exit(1)
 }
 
