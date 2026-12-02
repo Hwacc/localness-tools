@@ -1,6 +1,6 @@
 ---
 name: localness
-description: Sync this repository's locale JSON files with its Localness translation project through the `localness` CLI. Use when adding, changing, renaming or removing translatable strings or locale keys, when extracting hardcoded text into locale keys, when touching files under the locale directory named in localness.config.json, or when the locale files and remote disagree.
+description: Sync this repository's locale JSON files with its Localness translation project through the `localness` CLI. Use when adding, changing, renaming or removing translatable strings or locale keys, when extracting hardcoded text into locale keys, when touching files under the locale directory named in localness.config.json, when the locale files and remote disagree, or when setting up, configuring or initialising Localness in a repository that has no localness.config.json.
 metadata:
   localness-cli: '{{version}}'
   localness-hash: ''
@@ -32,6 +32,7 @@ Read the reference for the task before running anything:
 
 | Task                                                                     | Read                                                   |
 | ------------------------------------------------------------------------ | ------------------------------------------------------ |
+| Setting up Localness: creating `localness.config.json`                   | [references/init.md](references/init.md)               |
 | Locale files and remote disagree; adding or changing keys and their text | [references/sync.md](references/sync.md)               |
 | Moving hardcoded user-facing text in code into locale keys               | [references/extract.md](references/extract.md)         |
 | Release labels on keys, or the release new keys get                      | [references/releases.md](references/releases.md)       |
@@ -41,4 +42,4 @@ Read the reference for the task before running anything:
 
 - `Authentication failed`: the token is missing or invalid. Tell the person; they set `LOCALNESS_TOKEN` in `.env.local` next to the config.
 - `The token may not do this`: the token is read only. Tell the person; never look for another token.
-- No `localness.config.json`: ask the person before running `localness init`.
+- No `localness.config.json`: ask the person before running `localness init`, then follow [references/init.md](references/init.md).
