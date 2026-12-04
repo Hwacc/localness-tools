@@ -297,17 +297,28 @@ export function checkResolveDecisions(
   })
 }
 
-interface CommandGroup {
+/** Keys that take the same action, directory and locales; one command. */
+export interface ResolveCommandGroup {
   action: 'pull' | 'push' | 'prune'
   into?: string
   locales: string[]
+  /** Sorted. */
   keys: string[]
 }
 
-function formatCommand(group: CommandGroup, config: string) {
+/**
+ * The command for a group. `keysFile`, a path relative to where the command
+ * runs, replaces `--keys` for a group too long to inline.
+ */
+export function formatResolveCommand(
+  group: ResolveCommandGroup,
+  config: string,
+  keysFile?: string,
+) {
   const args = ['localness', group.action === 'push' ? 'push' : 'pull']
   if (config) args.push('--config', shellArg(config))
-  args.push('--keys', shellArg([...group.keys].sort().join(',')))
+  if (keysFile) args.push('--keys-file', shellArg(keysFile))
+  else args.push('--keys', shellArg(group.keys.join(',')))
   args.push('--locales', shellArg(group.locales.join(',')))
   if (group.into) args.push('--into', shellArg(group.into))
   if (group.action === 'prune') args.push('--prune')
@@ -316,13 +327,12 @@ function formatCommand(group: CommandGroup, config: string) {
 }
 
 /**
- * One command per action, directory and locale set: keys that take the same
+ * One group per action, directory and locale set: keys that take the same
  * side in the same locales share a command. Pulls come before pushes.
  */
-export function resolveCommands(
-  doc: Pick<ResolveReviewDoc, 'rows' | 'config'>,
-  decisions: readonly (readonly ResolveDecision[])[],
-): string[] {
+export function resolveCommandGroups(
+  items: readonly ResolveResultItem[],
+): ResolveCommandGroup[] {
   const perKey = new Map<
     string,
     {
@@ -332,35 +342,28 @@ export function resolveCommands(
       locales: string[]
     }
   >()
-  doc.rows.forEach((row, index) => {
-    row.cells.forEach((cell, cellIndex) => {
-      const decision = decisions[index]?.[cellIndex]
-      if (!decision || decision.action === 'skip') return
-      if (
-        decision.action !== 'pull' &&
-        decision.action !== 'push' &&
-        decision.action !== 'prune'
-      ) {
-        return
-      }
-      const into =
-        decision.action === 'pull' && cell.needsInto
-          ? decision.into?.trim() || undefined
-          : undefined
-      const id = `${decision.action}\0${into ?? ''}\0${row.key}`
-      const found = perKey.get(id)
-      if (found) found.locales.push(cell.locale)
-      else {
-        perKey.set(id, {
-          key: row.key,
-          action: decision.action,
-          into,
-          locales: [cell.locale],
-        })
-      }
-    })
-  })
-  const groups = new Map<string, CommandGroup>()
+  for (const item of items) {
+    if (
+      item.action !== 'pull' &&
+      item.action !== 'push' &&
+      item.action !== 'prune'
+    ) {
+      continue
+    }
+    const into = item.action === 'pull' ? item.into : undefined
+    const id = `${item.action}\0${into ?? ''}\0${item.key}`
+    const found = perKey.get(id)
+    if (found) found.locales.push(item.locale)
+    else {
+      perKey.set(id, {
+        key: item.key,
+        action: item.action,
+        into,
+        locales: [item.locale],
+      })
+    }
+  }
+  const groups = new Map<string, ResolveCommandGroup>()
   for (const item of perKey.values()) {
     const locales = [...item.locales].sort()
     const groupId = `${item.action}\0${item.into ?? ''}\0${locales.join(',')}`
@@ -375,33 +378,27 @@ export function resolveCommands(
       })
     }
   }
+  for (const group of groups.values()) group.keys.sort()
   const order = { pull: 0, prune: 1, push: 2 } as const
-  return [...groups.values()]
-    .sort(
-      (a, b) =>
-        order[a.action] - order[b.action] ||
-        (a.into ?? '').localeCompare(b.into ?? '') ||
-        a.locales.join().localeCompare(b.locales.join()) ||
-        [...a.keys]
-          .sort()
-          .join()
-          .localeCompare([...b.keys].sort().join()),
-    )
-    .map((group) => formatCommand(group, doc.config))
+  return [...groups.values()].sort(
+    (a, b) =>
+      order[a.action] - order[b.action] ||
+      (a.into ?? '').localeCompare(b.into ?? '') ||
+      a.locales.join().localeCompare(b.locales.join()) ||
+      a.keys.join().localeCompare(b.keys.join()),
+  )
 }
 
-export function toResolveResult(
-  doc: ResolveReviewDoc,
-  status: ResolveReviewResult['status'],
+/** One item per row and locale that has a decision. */
+function resolveItems(
+  doc: Pick<ResolveReviewDoc, 'rows'>,
   decisions: readonly (readonly ResolveDecision[])[],
-): ResolveReviewResult {
-  if (status === 'cancelled') {
-    return { id: doc.id, kind: 'resolve', status, items: [], commands: [] }
-  }
+): ResolveResultItem[] {
   const items: ResolveResultItem[] = []
   doc.rows.forEach((row, index) => {
     row.cells.forEach((cell, cellIndex) => {
-      const decision = decisions[index]![cellIndex]!
+      const decision = decisions[index]?.[cellIndex]
+      if (!decision) return
       const item: ResolveResultItem = {
         key: row.key,
         locale: cell.locale,
@@ -418,11 +415,35 @@ export function toResolveResult(
       items.push(item)
     })
   })
+  return items
+}
+
+/** Every group's command, with its keys inline. */
+export function resolveCommands(
+  doc: Pick<ResolveReviewDoc, 'rows' | 'config'>,
+  decisions: readonly (readonly ResolveDecision[])[],
+): string[] {
+  return resolveCommandGroups(resolveItems(doc, decisions)).map((group) =>
+    formatResolveCommand(group, doc.config),
+  )
+}
+
+export function toResolveResult(
+  doc: ResolveReviewDoc,
+  status: ResolveReviewResult['status'],
+  decisions: readonly (readonly ResolveDecision[])[],
+): ResolveReviewResult {
+  if (status === 'cancelled') {
+    return { id: doc.id, kind: 'resolve', status, items: [], commands: [] }
+  }
+  const items = resolveItems(doc, decisions)
   return {
     id: doc.id,
     kind: 'resolve',
     status,
     items,
-    commands: resolveCommands(doc, decisions),
+    commands: resolveCommandGroups(items).map((group) =>
+      formatResolveCommand(group, doc.config),
+    ),
   }
 }

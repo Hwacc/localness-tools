@@ -31,6 +31,10 @@ export function reviewPaths(root: string, id: string) {
     claim: join(dir, `${id}.server.json`),
     result: join(dir, `${id}.result.json`),
     selection: join(dir, `${id}.selection.json`),
+    /** A resolve review's decisions, one item per key and locale. */
+    items: join(dir, `${id}.items.json`),
+    /** The keys of the `n`th resolve command, when too many to inline. */
+    keys: (n: number) => join(dir, `${id}.keys-${n}.txt`),
   }
 }
 
