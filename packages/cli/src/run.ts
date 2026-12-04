@@ -5,6 +5,7 @@ import { runApply } from './apply'
 import { runDiff } from './diff'
 import { TOKEN_ENV } from './env'
 import { runInit } from './init'
+import { runLocalOnly } from './local-only'
 import { runMatch } from './lookup'
 import { runPull } from './pull'
 import { runPush } from './push'
@@ -39,11 +40,17 @@ Commands:
   review start --kind plan <id>...
                        Open a page to approve one or more push plans, dropping
                        keys or locales before apply
+  review start --kind adopt
+                       Open a page to choose which local keys stay local-only
+                       (then run the command review wait prints)
   review wait <id>     Print the decisions once approved (JSON; "pending" after
                        --timeout)
   releases [use|create|add|remove]
                        List releases, pick the one new keys get, create one,
                        or label existing keys
+  local-only [list|add|remove|adopt]
+                       Keys that stay in the locale files and are never pushed;
+                       adopt freezes the current local-only keys once
   skill install        Install the Agent Skill that teaches coding agents
                        this workflow, at the repository root (or with
                        --global, in your home folder)
@@ -51,7 +58,16 @@ Commands:
 Options:
   --config <path>      Config file (default: nearest localness.config.json)
   --keys <a,b>         Only these keys; for pull and push, take that side even
-                       when both changed
+                       when both changed (local-only adopt: only these)
+  --except <a,b>       local-only adopt: every local key but these
+  --groups <ids>       local-only adopt: only these groups (dir:prefix)
+  --except-groups <ids>
+                       local-only adopt: every group but these
+  --keys-file <file>   local-only adopt: --keys from a file (lines or JSON array)
+  --except-file <file> local-only adopt: --except from a file
+  --from-review <id>   local-only adopt: the selection of an approved adopt review
+  --full               local-only list: also print the keys
+  --include-local-only diff --json: also list the local-only entries
   --locales <en,ja>    Only these project locales
   --prune              Also remove keys remote does not have (pull)
   --into <dir>         Configured directory for keys with no place yet (pull, sync)
@@ -73,20 +89,22 @@ Options:
   --global             Install the Skill in your home folder for every
                        repository (skill install)
   --release <name>     Release new keys are labelled with (init)
-  --none               No release for new keys (releases use)
+  --none               No release for new keys (releases use); local-only adopt:
+                       adopt without freezing any key
   --use                Also use the release created (releases create)
   --match <glob>       Keys to label, e.g. "checkout.*" (releases add/remove)
   --timeout <seconds>  How long review wait waits (default 90)
   --kind <kind>        review start: extract (default, needs a file), resolve
-                       (no file; the CLI reads the diff) or plan (plan ids)
+                       (no file; the CLI reads the diff), plan (plan ids) or
+                       adopt (local keys to keep local-only)
   --open <where>       Where review start shows the page: auto (default),
                        browser or editor
-  -y, --yes            Skip the confirmation of --match
+  -y, --yes            Skip the confirmation of --match; write local-only adopt
   -h, --help           Show this help
   -v, --version        Show the version
 
 The token is ${TOKEN_ENV} from .env.local next to the config, else from the
-environment. Reading needs a read token; apply and suggest-name need
+environment. Reading needs a read token; apply, suggest-name and local-only add/remove/adopt need
 a read & write token. "release" in the config labels the keys push and apply
 create; existing keys keep their labels. pull, sync and apply keep .localness/ next to the config:
 the last agreed text and pending plans, never committed.
@@ -135,6 +153,9 @@ export async function run(argv: string[], io: CliIo): Promise<number> {
     }
     if (command === 'releases') {
       return await runReleases(io, values, rest)
+    }
+    if (command === 'local-only') {
+      return await runLocalOnly(io, values, rest)
     }
     if (command === 'review') {
       return await runReview(io, values, rest)

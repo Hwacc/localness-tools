@@ -42,6 +42,7 @@ const KIND_GROUPS: Record<DiffKind, { label: string; icon: string }> = {
   'platform-changed': { label: 'Changed on remote', icon: 'cloud' },
   'platform-deleted': { label: 'Removed from remote', icon: 'trash' },
   'local-added': { label: 'Only in the locale files', icon: 'file-add' },
+  'local-only': { label: 'Kept local only', icon: 'lock' },
   'local-changed': { label: 'Changed locally', icon: 'edit' },
   'local-deleted': { label: 'Removed locally', icon: 'diff-removed' },
   different: { label: 'Different, no base', icon: 'question' },
@@ -242,8 +243,10 @@ export function registerSyncView(
   const show = (comparison: Comparison | undefined, message?: string) => {
     provider.update(comparison)
     const entries =
-      comparison?.entries.filter((entry) => entry.kind !== 'pending-publish') ??
-      []
+      comparison?.entries.filter(
+        (entry) =>
+          entry.kind !== 'pending-publish' && entry.kind !== 'local-only',
+      ) ?? []
     const count = entries.length
     const tooltip = `${count} locale-file ${count === 1 ? 'text differs' : 'texts differ'} from remote`
     view.badge = count > 0 ? { value: count, tooltip } : undefined

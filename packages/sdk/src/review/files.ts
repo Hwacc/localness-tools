@@ -30,6 +30,7 @@ export function reviewPaths(root: string, id: string) {
     doc: join(dir, `${id}.json`),
     claim: join(dir, `${id}.server.json`),
     result: join(dir, `${id}.result.json`),
+    selection: join(dir, `${id}.selection.json`),
   }
 }
 
@@ -78,14 +79,23 @@ async function ensureStateDir(root: string, sub: string) {
   return join(dir, sub)
 }
 
-/** Creates the review folder and drops files older than a day. */
-export async function prepareReviewDir(root: string, now = Date.now()) {
-  const dir = await ensureStateDir(root, 'review')
+/** Creates a `.localness/` subfolder and drops files older than a day. */
+export async function prepareStateDir(
+  root: string,
+  sub: string,
+  now = Date.now(),
+) {
+  const dir = await ensureStateDir(root, sub)
   for (const name of await readdir(dir)) {
     const path = join(dir, name)
     const { mtimeMs } = await stat(path)
     if (now - mtimeMs > KEEP_MS) await rm(path, { force: true })
   }
+  return dir
+}
+
+export async function prepareReviewDir(root: string, now = Date.now()) {
+  await prepareStateDir(root, 'review', now)
 }
 
 const editorsDir = (root: string) => join(root, STATE_DIR, 'editors')

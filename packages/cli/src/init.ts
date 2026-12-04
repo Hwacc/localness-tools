@@ -12,11 +12,13 @@ import {
 import { createClient, findRelease, namespaceOf } from '@localness/sdk'
 import {
   CONFIG_FILE_NAME,
+  compareLocaleFiles,
   parseConfig,
   type LocalnessConfigInput,
 } from '@localness/sdk/sync'
 import { ENV_FILE, TOKEN_ENV, findEnvToken } from './env'
-import type { CliIo, CliValues } from './shared'
+import { adoptCandidates, remoteIsEmpty } from './local-only'
+import { clientOf, plural, type CliIo, type CliValues } from './shared'
 
 const SKIP_DIRS = new Set([
   'node_modules',
@@ -393,14 +395,52 @@ export async function runInit(io: CliIo, values: CliValues) {
       }
     }
   }
-  parseConfig(JSON.stringify(config), shown)
+  const parsed = parseConfig(JSON.stringify(config), shown)
 
   const text = `${JSON.stringify(config, null, 2)}\n`
   const dryRun = values['dry-run'] ?? false
   if (!dryRun) await writeFile(target, text, 'utf8')
+  let localOnly: {
+    adopted: boolean
+    localAdded: number
+    remoteEmpty: boolean
+  } | null = null
+  if (token) {
+    const client = createClient({
+      baseUrl,
+      token,
+      project: config.project,
+      client: clientOf(io.env),
+      fetch: io.fetch,
+    })
+    const comparison = await compareLocaleFiles(
+      { path: target, root, config: parsed },
+      client,
+    )
+    if (comparison.localOnly.supported) {
+      const localAdded = adoptCandidates(comparison.entries).keys.length
+      const remoteEmpty = remoteIsEmpty(comparison)
+      let adopted = comparison.localOnly.adoptedAt !== null
+      if (!adopted && localAdded === 0) {
+        if (dryRun) {
+          notes.push(
+            'Would mark the project adopted: no local-only key to choose.',
+          )
+        } else {
+          await client.setLocalOnly({ mode: 'add', keys: [], adopt: true })
+          adopted = true
+        }
+      } else if (!adopted) {
+        notes.push(
+          `${plural(localAdded, 'locale-file key')} not on the remote project, which ${remoteEmpty ? 'has no keys' : 'already has keys'}; choose before pushing: "localness local-only adopt" keeps them local-only (recommended when the remote already has keys), "localness local-only adopt --none" pushes them normally (recommended when the remote is empty).`,
+        )
+      }
+      localOnly = { adopted, localAdded, remoteEmpty }
+    }
+  }
   if (values.json) {
     io.stdout(
-      `${JSON.stringify({ path: shown, dryRun, config, files: names, notes }, null, 2)}\n`,
+      `${JSON.stringify({ path: shown, dryRun, config, files: names, notes, localOnly }, null, 2)}\n`,
     )
     return 0
   }

@@ -30,6 +30,7 @@ export const PUSH_KINDS: readonly DiffKind[] = ['local-added', 'local-changed']
 /** `push --keys`: the named keys send the file's text whatever changed. */
 export const FORCED_PUSH_KINDS: readonly DiffKind[] = [
   ...PUSH_KINDS,
+  'local-only',
   'different',
   'conflict',
   'platform-changed',

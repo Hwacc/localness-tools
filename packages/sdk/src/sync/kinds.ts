@@ -5,6 +5,7 @@
  * - `platform-changed`: L is B, P moved. Pull.
  * - `platform-deleted`: the project dropped a key that had B. `pull --prune`.
  * - `local-added`: L only: a key or translation the project lacks. Push.
+ * - `local-only`: L only, and the project lists the key as local-only. Never pushed unless named with `push --keys`.
  * - `local-changed`: P is B, L moved. Push.
  * - `local-deleted`: the file dropped a key P still has as B. Reported only.
  * - `different`: L and P differ with no B to tell who changed. Pull by default.
@@ -17,6 +18,7 @@ export const DIFF_KINDS = [
   'platform-changed',
   'platform-deleted',
   'local-added',
+  'local-only',
   'local-changed',
   'local-deleted',
   'different',

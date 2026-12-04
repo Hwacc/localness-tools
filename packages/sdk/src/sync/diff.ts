@@ -7,6 +7,7 @@ import {
   type LocalLocaleFile,
   type LocalPlacement,
 } from './local'
+import { fetchLocalOnly, type LocalOnlyInfo } from './local-only'
 import { fetchPlatformTexts, type PlatformTexts } from './platform'
 import { routeKey, unknownNamespaces, type RouteTarget } from './route'
 import { readBase, type BaseTexts } from './state'
@@ -38,6 +39,8 @@ export interface DiffInput {
   local: Record<string, Record<string, string>>
   platform: Pick<PlatformTexts, 'texts' | 'drafts'>
   base: BaseTexts | null
+  /** Key names the project keeps out of pushes; a `local-added` one is `local-only`. */
+  localOnly?: ReadonlySet<string>
   placement?: LocalPlacement
   route?: (key: string, dirs: string[]) => RouteTarget
 }
@@ -96,9 +99,13 @@ export function diffLocaleTexts(input: DiffInput): DiffEntry[] {
         dirs.length > 1 &&
         (locations.some((place) => place.value !== locations[0]!.value) ||
           (locations.length === 0 && platform !== null))
-      const kind = split
+      const classified = split
         ? 'duplicate'
         : classify(local, platform, draft, base, onPlatform, emptyKeys.has(key))
+      const kind =
+        classified === 'local-added' && input.localOnly?.has(key)
+          ? 'local-only'
+          : classified
       if (kind) {
         entries.push({
           locale,
@@ -144,6 +151,7 @@ export interface Comparison {
   /** Per locale, the file's texts in scope; also the source locale's. */
   local: Record<string, Record<string, string>>
   platform: PlatformTexts
+  localOnly: LocalOnlyInfo
   base: BaseTexts | null
   entries: DiffEntry[]
 }
@@ -153,13 +161,14 @@ export async function compareLocaleFiles(
   client: LocalnessClient,
   options: CompareOptions = {},
 ): Promise<Comparison> {
-  const [platform, base] = await Promise.all([
+  const [platform, base, localOnly] = await Promise.all([
     fetchPlatformTexts(client, {
       locales: options.locales ?? loaded.config.locales,
       keys: options.keys,
       content: loaded.config.content,
     }),
     readBase(loaded),
+    fetchLocalOnly(client),
   ])
   const [read, fileWarnings] = await Promise.all([
     readLocalFiles(loaded, Object.keys(platform.texts), {
@@ -211,12 +220,14 @@ export async function compareLocaleFiles(
     ],
     local,
     platform,
+    localOnly,
     base,
     entries: diffLocaleTexts({
       locales: platform.locales,
       local,
       platform,
       base,
+      localOnly: new Set(localOnly.keys),
       placement,
       route: (key, dirs) =>
         routeKey(key, configured, {

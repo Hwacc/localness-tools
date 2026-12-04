@@ -3,6 +3,7 @@ import {
   SYNC_PULL_KINDS,
   compareLocaleFiles,
 } from '@localness/sdk/sync'
+import { requireAdopted } from './local-only'
 import { describePull, needsPerson, pullInto, pullJson } from './pull'
 import { describePush, planPushFrom, pushJson } from './push'
 import {
@@ -23,6 +24,7 @@ export async function runSync(io: CliIo, values: CliValues) {
     keys: list(values.keys),
   })
   printWarnings(io, comparison.warnings)
+  if (!list(values.keys)) requireAdopted(comparison)
   const dryRun = values['dry-run'] ?? false
   const pulled = await pullInto(loaded, comparison, {
     kinds: SYNC_PULL_KINDS,

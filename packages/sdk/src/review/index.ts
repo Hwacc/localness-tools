@@ -20,6 +20,21 @@ export type {
   ReviewRow,
 } from './model'
 export {
+  adoptCommand,
+  adoptGroupId,
+  adoptKeysOf,
+  initialAdoptSelection,
+  toAdoptResult,
+} from './adopt'
+export type {
+  AdoptDecision,
+  AdoptGroup,
+  AdoptGroupDecision,
+  AdoptReviewDoc,
+  AdoptReviewResult,
+  AdoptSelection,
+} from './adopt'
+export {
   buildResolveRows,
   checkResolveDecisions,
   newerSide,
@@ -64,6 +79,7 @@ export type { ReviewPageOptions } from './page'
 export type { PageMessage } from './page/messages'
 export { createReviewSession } from './session'
 export type {
+  AnyReviewResult,
   ReviewResponse,
   ReviewSession,
   ReviewSessionOptions,
@@ -76,6 +92,7 @@ export {
   isAlive,
   isReviewId,
   prepareReviewDir,
+  prepareStateDir,
   readJson,
   reviewDir,
   reviewPaths,

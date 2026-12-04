@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type {
-  PlanReviewResult,
-  ResolveReviewResult,
+  AnyReviewResult,
   ReviewDoc,
   ReviewResult,
 } from '@localness/sdk/review'
@@ -78,8 +77,7 @@ describe('review server', () => {
   }
 
   it('needs the token, re-checks on submit and reports the decisions', async () => {
-    const written: (ReviewResult | ResolveReviewResult | PlanReviewResult)[] =
-      []
+    const written: AnyReviewResult[] = []
     review = await startReviewServer({
       doc: doc(),
       taken: none,

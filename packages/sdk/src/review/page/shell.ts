@@ -1,4 +1,5 @@
 import {
+  ADOPT_SCRIPT,
   EXTRACT_SCRIPT,
   PLAN_SCRIPT,
   RESOLVE_SCRIPT,
@@ -8,12 +9,13 @@ import {
 export type ReviewPageHost =
   { host: 'browser'; token: string } | { host: 'webview'; nonce: string }
 
-export type ReviewPageKind = 'extract' | 'resolve' | 'plan'
+export type ReviewPageKind = 'extract' | 'resolve' | 'plan' | 'adopt'
 
 const TITLE: Record<ReviewPageKind, string> = {
   extract: 'Localness review',
   resolve: 'Localness resolve',
   plan: 'Localness push plans',
+  adopt: 'Localness local-only keys',
 }
 
 function pageScript(kind: ReviewPageKind) {
@@ -24,6 +26,8 @@ function pageScript(kind: ReviewPageKind) {
       return RESOLVE_SCRIPT
     case 'plan':
       return PLAN_SCRIPT
+    case 'adopt':
+      return ADOPT_SCRIPT
     default: {
       const unhandled: never = kind
       return unhandled

@@ -16,6 +16,7 @@ import {
 } from '@localness/sdk/sync'
 import type { LocalnessClient } from '@localness/sdk'
 import { countKinds, quote } from './diff'
+import { requireAdopted } from './local-only'
 import {
   configField,
   list,
@@ -132,6 +133,7 @@ export async function runPush(io: CliIo, values: CliValues) {
     keys,
   })
   printWarnings(io, comparison.warnings)
+  if (!keys) requireAdopted(comparison)
   const dryRun = values['dry-run'] ?? false
   const planned = await planPushFrom(io, loaded, client, comparison, {
     kinds: keys ? FORCED_PUSH_KINDS : PUSH_KINDS,

@@ -9,11 +9,14 @@ import {
   createReviewSession,
   decisionWarnings,
   hasEditor,
+  initialAdoptSelection,
   initialDecision,
   parseReviewInput,
   prepareReviewDir,
   reviewPaths,
   withdrawEditor,
+  type AdoptReviewDoc,
+  type AdoptSelection,
   type ExtractReviewDoc,
 } from '../src/review'
 
@@ -244,5 +247,87 @@ describe('review files', () => {
     await prepareReviewDir(root)
     await expect(readFile(doc)).rejects.toThrow()
     await expect(readFile(result, 'utf8')).resolves.toBe('{}')
+  })
+})
+
+describe('adopt review', () => {
+  const adoptDoc: AdoptReviewDoc = {
+    kind: 'adopt',
+    id: 'abcd1234',
+    createdAt: 'now',
+    project: 'Web',
+    sourceLocale: 'en',
+    editor: 'vscode',
+    open: 'browser',
+    config: 'apps/web/localness.config.json',
+    remoteEmpty: false,
+    groups: [
+      { id: 'a:x', dir: 'a', prefix: 'x', keys: ['x_1', 'x_2', 'x_3'] },
+      { id: 'a:y', dir: 'a', prefix: 'y', keys: ['y_1'] },
+    ],
+  }
+
+  it('selects everything when the remote has keys and nothing when it is empty', () => {
+    expect(initialAdoptSelection(adoptDoc)).toEqual({
+      none: false,
+      keys: ['x_1', 'x_2', 'x_3', 'y_1'],
+    })
+    expect(initialAdoptSelection({ ...adoptDoc, remoteEmpty: true })).toEqual({
+      none: true,
+      keys: [],
+    })
+  })
+
+  it('saves the selection and answers with the apply command, never the keys', async () => {
+    const saved: AdoptSelection[] = []
+    const session = createReviewSession({
+      doc: adoptDoc,
+      saveAdoption: (selection) => void saved.push(selection),
+      onDone: () => {},
+    })
+    const submitted = await session.request('POST', '/api/submit', {
+      none: false,
+      groups: [
+        { all: false, keys: [2, 0] },
+        { all: true, keys: [] },
+      ],
+    })
+    expect(submitted.status).toBe(200)
+    expect(saved).toEqual([
+      { id: 'abcd1234', none: false, keys: ['x_1', 'x_3', 'y_1'] },
+    ])
+    expect(await session.done).toEqual({
+      id: 'abcd1234',
+      kind: 'adopt',
+      status: 'approved',
+      count: 3,
+      commands: [
+        'localness local-only adopt --from-review abcd1234 --config apps/web/localness.config.json --yes --json',
+      ],
+    })
+  })
+
+  it('saves nothing when cancelled or when the selection is bad', async () => {
+    const saved: AdoptSelection[] = []
+    const session = createReviewSession({
+      doc: adoptDoc,
+      saveAdoption: (selection) => void saved.push(selection),
+      onDone: () => {},
+    })
+    const bad = await session.request('POST', '/api/submit', {
+      none: false,
+      groups: [
+        { all: false, keys: [9] },
+        { all: true, keys: [] },
+      ],
+    })
+    expect(bad.status).toBe(400)
+    await session.request('POST', '/api/cancel', {})
+    expect(saved).toEqual([])
+    expect(await session.done).toMatchObject({
+      status: 'cancelled',
+      count: 0,
+      commands: [],
+    })
   })
 })

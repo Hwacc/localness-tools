@@ -151,6 +151,7 @@ export function resolveActions(
     case 'local-added':
     case 'local-changed':
     case 'pending-publish':
+    case 'local-only':
     case 'empty':
       return ['skip']
     default: {
@@ -179,6 +180,7 @@ export function newerSide(kind: DiffKind): 'remote' | 'local' | null {
     case 'conflict':
     case 'duplicate':
     case 'pending-publish':
+    case 'local-only':
     case 'empty':
       return null
     default: {

@@ -81,6 +81,11 @@ await client.setReleaseMembership({
   mode: 'add',
 })
 findRelease(meta.releases, 'V2.4') // case-insensitive lookup by name
+
+// Local-only keys: names the project keeps out of pushes. A server without the feature answers `not-found`.
+const { adoptedAt, keys } = await client.localOnly()
+// Write token. `adopt` marks the one-time freeze done; sets over 5000 keys go in several requests.
+await client.setLocalOnly({ mode: 'add', keys: ['legacy.title'], adopt: true })
 ```
 
 When a draft changed since it was read, `draftConflictOf(error)` returns the locales that differ and the key's current state; nothing was written. A taken key name is a `conflict` with no draft data.
@@ -200,19 +205,20 @@ if (!check.expired && check.stale.length === 0) {
 }
 ```
 
-| Kind               | Meaning                                                                                                                |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `platform-added`   | Remote has text the file lacks.                                                                                        |
-| `platform-changed` | Remote changed since the base; the file did not.                                                                       |
-| `platform-deleted` | The key left remote; the file still has the base text.                                                                 |
-| `local-added`      | The file has text remote lacks (or the key is not on remote).                                                          |
-| `local-changed`    | The file changed since the base; remote did not.                                                                       |
-| `local-deleted`    | The file removed a key remote still has unchanged.                                                                     |
-| `different`        | Text differs and there is no base to tell which side changed.                                                          |
-| `conflict`         | Both sides changed, or the file would overwrite someone else's draft.                                                  |
-| `pending-publish`  | The file matches the unpublished remote draft.                                                                         |
-| `empty`            | The file writes the key with an empty value and the project has no text; the page likely shows blank. Never automatic. |
-| `duplicate`        | The key is in several directories with different texts, or remote added a locale it has no file for. Never automatic.  |
+| Kind               | Meaning                                                                                                                                                                                                            |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `platform-added`   | Remote has text the file lacks.                                                                                                                                                                                    |
+| `platform-changed` | Remote changed since the base; the file did not.                                                                                                                                                                   |
+| `platform-deleted` | The key left remote; the file still has the base text.                                                                                                                                                             |
+| `local-added`      | The file has text remote lacks (or the key is not on remote).                                                                                                                                                      |
+| `local-only`       | A `local-added` key the project lists as local-only; not in `PUSH_KINDS`, but `FORCED_PUSH_KINDS` (`push --keys`) plans it. `comparison.localOnly` is `{ supported, adoptedAt, keys }` (`fetchLocalOnly(client)`). |
+| `local-changed`    | The file changed since the base; remote did not.                                                                                                                                                                   |
+| `local-deleted`    | The file removed a key remote still has unchanged.                                                                                                                                                                 |
+| `different`        | Text differs and there is no base to tell which side changed.                                                                                                                                                      |
+| `conflict`         | Both sides changed, or the file would overwrite someone else's draft.                                                                                                                                              |
+| `pending-publish`  | The file matches the unpublished remote draft.                                                                                                                                                                     |
+| `empty`            | The file writes the key with an empty value and the project has no text; the page likely shows blank. Never automatic.                                                                                             |
+| `duplicate`        | The key is in several directories with different texts, or remote added a locale it has no file for. Never automatic.                                                                                              |
 
 `files` in the config is one directory or a list (`requireFiles` returns the list). `readLocalFiles` returns every directory's file per locale plus a merged view, each key's `locations`, and per locale the keys written with an empty value (`empties`). A file under a configured directory that matches the pattern but is not a project locale is listed in `warnings` (for example `zh.json` when the locale is `zh_cn`: check `localeMap`); it is not read into entries. `placementLocales` reads more locales for `placement.dirs` only (the files returned stay the requested ones); `compareLocaleFiles` passes every project locale, so a key's directory and duplicates do not depend on `--locales`; `routeKey(key, files, { namespaces, keyPrefix, existing })` decides a new key's directory (`existing`, `namespace`, `key`, `fallback` or `unrouted`). `planPull` returns `{ files, unrouted, duplicates }` and takes `into` for keys with no place. Arrays in a locale file are read by index (`{ "list": [{ "title": "A" }] }` is the key `list.0.title`) and are update-only: each `PullFile` lists in `skipped` the new keys under an existing array (an index past its end included), and in `keptInArray` the keys `prune` would remove from an array, which stay. Array elements are never added or removed; push sends array keys like any other. The git-sync `locale-files` setting in Localness is still a single directory.
 
@@ -220,11 +226,12 @@ if (!check.expired && check.stale.length === 0) {
 
 ## Review pages (`@localness/sdk/review`)
 
-The data model behind `localness review`, shared by the CLI and the VS Code extension; it has no Node-only imports, so a page can use it. There are three kinds of review, each a document (`ReviewDoc`) with decisions and a result:
+The data model behind `localness review`, shared by the CLI and the VS Code extension; it has no Node-only imports, so a page can use it. There are four kinds of review, each a document (`ReviewDoc`) with decisions and a result:
 
 - `extract`: per hardcoded text, reuse a key, create one or skip (`ReviewItemInput`, `ReviewRow`, `ReviewDecision`).
 - `resolve`: the differences a person must decide. `buildResolveRows(source)` builds the rows from a comparison, `resolveActions` says which of `pull`, `push`, `prune` and `skip` a difference may take, `checkResolveDecisions` rejects decisions that cannot stand, and `resolveCommands` turns approved decisions into CLI commands. `newerSide(kind)` tells which side holds the newer text.
 - `plan`: approval of saved push plans. `buildPlanSection` shows a plan with what it would overwrite, `checkPlanDecisions` validates the choices and `narrowPlan` reduces a plan to what the person kept.
+- `adopt`: which local keys remote lacks stay local-only. The doc (`AdoptReviewDoc`) holds the candidate keys by group (`AdoptGroup`); `adoptKeysOf` turns the page's `AdoptDecision` into key names, `initialAdoptSelection` gives the default (all when the remote has keys, none when it is empty) and `toAdoptResult` builds the result, which carries a count and the `local-only adopt --from-review` command but never the keys. The session hands the selection to `saveAdoption`; nothing is written to remote. Browser only: the VS Code extension does not claim adopt reviews.
 
 ## Testing
 
