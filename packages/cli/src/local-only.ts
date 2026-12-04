@@ -1,12 +1,8 @@
-import { readFile } from 'node:fs/promises'
-import { join, relative, resolve, sep } from 'node:path'
 import { LocalnessError, type LocalnessClient } from '@localness/sdk'
 import {
   adoptGroupId,
-  prepareStateDir,
   readJson,
   reviewPaths,
-  writeJson,
   type AdoptGroup,
   type AdoptSelection,
 } from '@localness/sdk/review'
@@ -17,10 +13,13 @@ import {
   type LoadedConfig,
 } from '@localness/sdk/sync'
 import {
+  SHOWN,
   configField,
   list,
   loadProject,
   plural,
+  readKeyFile,
+  writeStateFile,
   type CliIo,
   type CliValues,
 } from './shared'
@@ -34,7 +33,6 @@ const USAGE = `Usage:
        | --groups g1,g2 --except-groups g3 --except a,b --except-file <file>]`
 
 const SAMPLES = 3
-const SHOWN_GROUPS = 20
 const UNSUPPORTED = 'This Localness server does not support local-only keys.'
 
 /** Keys the project lacks that the locale files have, grouped by directory and leading key segment. */
@@ -153,18 +151,6 @@ async function change(
   return 0
 }
 
-/** Key names, one per line or as a JSON array. */
-async function readKeyFile(io: CliIo, path: string) {
-  const source = (await readFile(resolve(io.cwd, path), 'utf8')).trim()
-  const names: unknown = source.startsWith('[')
-    ? JSON.parse(source)
-    : source.split(/\r?\n/)
-  if (!Array.isArray(names) || names.some((name) => typeof name !== 'string')) {
-    throw new Error(`${path} must list key names.`)
-  }
-  return names.map((name: string) => name.trim()).filter(Boolean)
-}
-
 async function namedKeys(
   io: CliIo,
   inline: string | undefined,
@@ -260,39 +246,40 @@ function summarize(groups: readonly AdoptGroup[], keys: readonly string[]) {
         b.keys.length - a.keys.length || a.group.id.localeCompare(b.group.id),
     )
   return {
-    groups: found.slice(0, SHOWN_GROUPS).map(({ group, keys: inGroup }) => ({
+    groups: found.slice(0, SHOWN).map(({ group, keys: inGroup }) => ({
       id: group.id,
       dir: group.dir,
       prefix: group.prefix,
       count: inGroup.length,
       samples: inGroup.slice(0, SAMPLES),
     })),
-    groupsTruncated: Math.max(found.length - SHOWN_GROUPS, 0),
+    groupsTruncated: Math.max(found.length - SHOWN, 0),
   }
 }
 
-async function writeCandidateList(
+function writeCandidateList(
   io: CliIo,
   loaded: LoadedConfig,
   candidates: ReturnType<typeof adoptCandidates>,
   remoteEmpty: boolean,
 ) {
   const now = new Date()
-  const dir = await prepareStateDir(loaded.root, 'local-only', now.getTime())
-  const path = join(
-    dir,
-    `adopt-${now.toISOString().replace(/[:.]/g, '-')}.json`,
+  return writeStateFile(
+    io,
+    loaded.root,
+    'local-only',
+    'adopt',
+    {
+      createdAt: now.toISOString(),
+      remoteEmpty,
+      count: candidates.keys.length,
+      groups: candidates.groups.map((group) => ({
+        ...group,
+        count: group.keys.length,
+      })),
+    },
+    now,
   )
-  await writeJson(path, {
-    createdAt: now.toISOString(),
-    remoteEmpty,
-    count: candidates.keys.length,
-    groups: candidates.groups.map((group) => ({
-      ...group,
-      count: group.keys.length,
-    })),
-  })
-  return relative(io.cwd, path).split(sep).join('/')
 }
 
 async function adopt(

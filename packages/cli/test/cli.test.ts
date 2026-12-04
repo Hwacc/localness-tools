@@ -1,5 +1,12 @@
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { FetchLike } from '@localness/sdk'
@@ -509,8 +516,8 @@ describe('commands', () => {
     ).toEqual([
       'en cta platform-changed',
       'en new local-added',
-      'en title local-changed',
       'zh_cn new local-added',
+      'en title local-changed',
     ])
 
     out.length = 0
@@ -545,7 +552,7 @@ describe('commands', () => {
       JSON.parse(out.join('')).differences.map(
         (entry: { key: string; kind: string }) => `${entry.key} ${entry.kind}`,
       ),
-    ).toEqual(['title pending-publish', 'new pending-publish'])
+    ).toEqual(['new pending-publish', 'title pending-publish'])
   })
 
   it('review start --kind plan needs an id and refuses a missing or expired plan', async () => {
@@ -1047,6 +1054,234 @@ describe('commands', () => {
       expect(remote.server.localOnlyWrites).toHaveLength(1)
     })
   })
+
+  describe('bounded JSON', () => {
+    const flat = {
+      baseUrl: BASE_URL,
+      files: { dir: 'locales', format: 'flat-json' },
+    }
+    const names = (count: number, prefix: string) =>
+      Array.from(
+        { length: count },
+        (_, i) => `${prefix}${String(i).padStart(2, '0')}`,
+      )
+
+    it('diff --json shows 20 differences, ask kinds first, and writes the rest to fullPath', async () => {
+      await put('localness.config.json', JSON.stringify(flat))
+      await put('locales/en.json', '{ "z1": "L1", "z2": "L2" }')
+      const remote = project({
+        z1: { en: 'R1' },
+        z2: { en: 'R2' },
+        ...Object.fromEntries(names(25, 'a').map((key) => [key, { en: 'A' }])),
+      })
+
+      expect(await cli(['diff', '--json', '--full'], remote.fetch)).toBe(1)
+      const whole = JSON.parse(out.join(''))
+      expect(whole.differences).toHaveLength(27)
+      expect(whole.fullPath).toBeNull()
+      await expect(
+        readdir(join(root, '.localness', 'output')),
+      ).rejects.toThrow()
+
+      out.length = 0
+      expect(await cli(['diff', '--json'], remote.fetch)).toBe(1)
+      const shown = JSON.parse(out.join(''))
+      expect(shown.differences).toHaveLength(20)
+      expect(shown.differencesTotal).toBe(27)
+      expect(shown.counts).toEqual({
+        byKind: { 'platform-added': 25, different: 2 },
+        byLocale: { en: 27 },
+      })
+      expect(
+        shown.differences
+          .slice(0, 3)
+          .map((entry: { key: string; kind: string }) => entry.key),
+      ).toEqual(['z1', 'z2', 'a00'])
+      expect(shown.fullPath).toMatch(/^\.localness\/output\/diff-.*\.json$/)
+      const saved = JSON.parse(
+        await readFile(join(root, shown.fullPath), 'utf8'),
+      )
+      expect(saved.differences).toHaveLength(27)
+      expect(saved.differencesTotal).toBe(27)
+
+      out.length = 0
+      expect(
+        await cli(
+          ['diff', '--json', '--kind', 'platform-added', '--match', 'a0*'],
+          remote.fetch,
+        ),
+      ).toBe(1)
+      expect(JSON.parse(out.join(''))).toMatchObject({
+        differencesTotal: 10,
+        fullPath: null,
+      })
+
+      out.length = 0
+      expect(await cli(['pull', '--json'], remote.fetch)).toBe(0)
+      const pulled = JSON.parse(out.join(''))
+      expect(pulled.files[0]).toMatchObject({ setTotal: 27, skippedTotal: 0 })
+      expect(pulled.files[0].set).toHaveLength(20)
+      expect(pulled.fullPath).toMatch(/^\.localness\/output\/pull-/)
+    })
+
+    it('push and apply --json cap keys and written, new keys first', async () => {
+      await put('localness.config.json', JSON.stringify(flat))
+      await put('locales/en.json', '{ "old": "Old" }')
+      const remote = project({ old: { en: 'Old' } })
+      expect(await cli(['pull'], remote.fetch)).toBe(0)
+      const local = Object.fromEntries(
+        names(25, 'n').map((key) => [key, 'New']),
+      )
+      await put('locales/en.json', JSON.stringify({ ...local, old: 'Edited' }))
+
+      out.length = 0
+      expect(await cli(['push', '--json'], remote.fetch), err.join('')).toBe(0)
+      const pushed = JSON.parse(out.join(''))
+      expect(pushed).toMatchObject({ keysTotal: 26, createdTotal: 25 })
+      expect(pushed.keys).toHaveLength(20)
+      expect(
+        pushed.keys.every((item: { create: unknown }) => item.create),
+      ).toBe(true)
+      expect(pushed.fullPath).toMatch(/^\.localness\/output\/push-/)
+
+      out.length = 0
+      expect(await cli(['apply', pushed.id, '--json'], remote.fetch)).toBe(0)
+      const applied = JSON.parse(out.join(''))
+      expect(applied.written).toHaveLength(20)
+      expect(applied.writtenTotal).toBe(26)
+      expect(applied.fullPath).toMatch(/^\.localness\/output\/apply-/)
+    })
+
+    it('pull --kind takes one kind in the named locales; --match narrows', async () => {
+      await put('localness.config.json', JSON.stringify(flat))
+      await put('locales/en.json', '{ "d1": "L", "c1": "C" }')
+      await put('locales/zh-CN.json', '{ "d1": "L2" }')
+      const remote = project({
+        d1: { en: 'R', zh_cn: 'R2' },
+        c1: { en: 'C' },
+        c2: { en: 'C2' },
+        x1: { en: 'X' },
+      })
+      const read = async (file: string) =>
+        JSON.parse(await readFile(join(root, 'locales', file), 'utf8'))
+
+      expect(
+        await cli(
+          ['pull', '--kind', 'different', '--locales', 'en'],
+          remote.fetch,
+        ),
+        err.join(''),
+      ).toBe(0)
+      expect(await read('en.json')).toEqual({ d1: 'R', c1: 'C' })
+      expect(await read('zh-CN.json')).toEqual({ d1: 'L2' })
+
+      expect(await cli(['pull', '--kind', 'empty'], remote.fetch)).toBe(2)
+      expect(err.join('')).toMatch(/--kind takes .*; not empty/)
+      expect(
+        await cli(['pull', '--kind', 'platform-deleted'], remote.fetch),
+      ).toBe(2)
+      expect(err.join('')).toMatch(/only with --prune/)
+      expect(await cli(['push', '--kind', 'local-only'], remote.fetch)).toBe(2)
+      expect(err.join('')).toMatch(/naming it with --keys/)
+
+      expect(await cli(['pull', '--match', 'c*'], remote.fetch)).toBe(0)
+      expect(await read('en.json')).toEqual({ d1: 'R', c1: 'C', c2: 'C2' })
+      expect(await read('zh-CN.json')).toEqual({ d1: 'L2' })
+    })
+
+    it('--keys-file works like --keys and cannot be combined with it', async () => {
+      await put('localness.config.json', JSON.stringify(flat))
+      await put('locales/en.json', '{ "a": "A", "b": "B", "c": "C" }')
+      await put('keys.txt', 'a\nb\n')
+      await put('keys.json', '["c"]')
+      const remote = project({ a: { en: 'RA' }, b: { en: 'RB' } })
+
+      expect(
+        await cli(['diff', '--json', '--keys-file', 'keys.txt'], remote.fetch),
+      ).toBe(1)
+      expect(JSON.parse(out.join('')).differencesTotal).toBe(2)
+      out.length = 0
+      expect(
+        await cli(['push', '--json', '--keys-file', 'keys.json'], remote.fetch),
+      ).toBe(0)
+      expect(
+        JSON.parse(out.join('')).keys.map((item: { key: string }) => item.key),
+      ).toEqual(['c'])
+      expect(await cli(['pull', '--keys-file', 'keys.txt'], remote.fetch)).toBe(
+        0,
+      )
+      expect(
+        JSON.parse(await readFile(join(root, 'locales/en.json'), 'utf8')),
+      ).toEqual({ a: 'RA', b: 'RB', c: 'C' })
+      expect(
+        await cli(
+          ['pull', '--keys', 'a', '--keys-file', 'keys.txt'],
+          remote.fetch,
+        ),
+      ).toBe(2)
+      expect(err.join('')).toMatch(/--keys or --keys-file, not both/)
+    })
+
+    it('review wait summarises a resolve result and moves long key lists to files', async () => {
+      await put('localness.config.json', JSON.stringify(flat))
+      const id = 'abcd1234'
+      const pulled = names(25, 'k')
+      const items = [
+        ...pulled.map((key) => ({
+          key,
+          locale: 'en',
+          kind: 'different',
+          action: 'pull',
+        })),
+        { key: 'b', locale: 'en', kind: 'conflict', action: 'push' },
+        { key: 'c', locale: 'en', kind: 'conflict', action: 'skip' },
+      ]
+      await put(
+        `.localness/review/${id}.json`,
+        JSON.stringify({ kind: 'resolve', id, config: '', rows: [] }),
+      )
+      await put(
+        `.localness/review/${id}.result.json`,
+        JSON.stringify({
+          id,
+          kind: 'resolve',
+          status: 'approved',
+          items,
+          commands: [],
+        }),
+      )
+
+      expect(await cli(['review', 'wait', id], platform({}))).toBe(0)
+      const result = JSON.parse(out.join(''))
+      expect(result).toEqual({
+        id,
+        kind: 'resolve',
+        status: 'approved',
+        counts: { pull: 25, push: 1, prune: 0, skip: 1 },
+        commands: [
+          `localness pull --keys-file .localness/review/${id}.keys-1.txt --locales en`,
+          'localness push --keys b --locales en --json',
+        ],
+        itemsPath: `.localness/review/${id}.items.json`,
+      })
+      expect(
+        (
+          await readFile(
+            join(root, `.localness/review/${id}.keys-1.txt`),
+            'utf8',
+          )
+        ).split('\n'),
+      ).toEqual([...pulled, ''])
+      expect(
+        JSON.parse(await readFile(join(root, result.itemsPath), 'utf8')),
+      ).toEqual(items)
+
+      out.length = 0
+      expect(await cli(['review', 'wait', id, '--full'], platform({}))).toBe(0)
+      expect(JSON.parse(out.join(''))).toMatchObject({ itemsPath: null, items })
+    })
+  })
+
   it('releases picks the label for new keys and relabels existing ones', async () => {
     await put(
       'localness.config.json',

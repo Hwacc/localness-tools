@@ -10,13 +10,17 @@ import {
   type PullPlan,
 } from '@localness/sdk/sync'
 import { attention, countKinds, quote } from './diff'
+import { kindsOf, narrow } from './scope'
 import {
   EXIT_DIFFERENT,
   configField,
   list,
   loadProject,
   plural,
+  printBounded,
   printWarnings,
+  requestedKeys,
+  type Cap,
   type CliIo,
   type CliValues,
 } from './shared'
@@ -125,26 +129,64 @@ export function describePull(io: CliIo, run: PullRun, dryRun: boolean) {
   }
 }
 
-export function pullJson(run: PullRun, dryRun: boolean) {
+export function pullJson(run: PullRun, dryRun: boolean, cap: Cap) {
+  // Files where keys were left out come first: a person has to hear about them.
+  const files = [...run.files].sort(
+    (a, b) =>
+      Number(b.skipped.length + b.keptInArray.length > 0) -
+      Number(a.skipped.length + a.keptInArray.length > 0),
+  )
   return {
     dryRun,
-    files: run.files.map(({ output: _, path: __, ...file }) => file),
+    files: cap(files).map((file) => ({
+      locale: file.locale,
+      dir: file.dir,
+      relativePath: file.relativePath,
+      created: file.created,
+      set: cap(file.set),
+      setTotal: file.set.length,
+      removed: cap(file.removed),
+      removedTotal: file.removed.length,
+      keptInArray: cap(file.keptInArray),
+      keptInArrayTotal: file.keptInArray.length,
+      skipped: cap(file.skipped),
+      skippedTotal: file.skipped.length,
+    })),
+    filesTotal: files.length,
     kept: run.kept,
-    unrouted: run.unrouted.map(attention),
-    duplicates: run.duplicates.map(attention),
+    unrouted: cap(run.unrouted).map(attention),
+    unroutedTotal: run.unrouted.length,
+    duplicates: cap(run.duplicates).map(attention),
+    duplicatesTotal: run.duplicates.length,
     dirs: run.dirs,
   }
 }
 
+/** `--kind` for pull: what `--keys` forces, and `platform-deleted` with `--prune`. */
+function pullKindsOf(values: CliValues) {
+  return values.prune
+    ? kindsOf(values, [...FORCED_PULL_KINDS, 'platform-deleted'])
+    : kindsOf(
+        values,
+        FORCED_PULL_KINDS,
+        ' (platform-deleted only with --prune)',
+      )
+}
+
 export async function runPull(io: CliIo, values: CliValues) {
   const { client, loaded } = await loadProject(io, values)
-  const keys = list(values.keys)
-  const comparison = await compareLocaleFiles(loaded, client, {
-    locales: list(values.locales),
-    keys,
-  })
+  const keys = await requestedKeys(io, values)
+  const only = pullKindsOf(values)
+  const comparison = narrow(
+    await compareLocaleFiles(loaded, client, {
+      locales: list(values.locales),
+      keys,
+    }),
+    only,
+    values.match,
+  )
   printWarnings(io, comparison.warnings)
-  const kinds = keys ? FORCED_PULL_KINDS : PULL_KINDS
+  const kinds = only ?? (keys ? FORCED_PULL_KINDS : PULL_KINDS)
   const dryRun = values['dry-run'] ?? false
   const run = await pullInto(loaded, comparison, {
     kinds,
@@ -162,17 +204,12 @@ export async function runPull(io: CliIo, values: CliValues) {
   )
   const code = needsPerson(run) ? EXIT_DIFFERENT : 0
   if (values.json) {
-    io.stdout(
-      `${JSON.stringify(
-        {
-          config: configField(io, loaded),
-          ...pullJson(run, dryRun),
-          left: left.map(({ locale, key, kind }) => ({ locale, key, kind })),
-        },
-        null,
-        2,
-      )}\n`,
-    )
+    await printBounded(io, values, loaded.root, 'pull', (cap) => ({
+      config: configField(io, loaded),
+      ...pullJson(run, dryRun, cap),
+      left: cap(left).map(({ locale, key, kind }) => ({ locale, key, kind })),
+      leftTotal: left.length,
+    }))
     return code
   }
   describePull(io, run, dryRun)
