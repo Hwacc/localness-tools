@@ -226,11 +226,12 @@ if (!check.expired && check.stale.length === 0) {
 
 ## Review pages (`@localness/sdk/review`)
 
-The data model behind `localness review`, shared by the CLI and the VS Code extension; it has no Node-only imports, so a page can use it. There are three kinds of review, each a document (`ReviewDoc`) with decisions and a result:
+The data model behind `localness review`, shared by the CLI and the VS Code extension; it has no Node-only imports, so a page can use it. There are four kinds of review, each a document (`ReviewDoc`) with decisions and a result:
 
 - `extract`: per hardcoded text, reuse a key, create one or skip (`ReviewItemInput`, `ReviewRow`, `ReviewDecision`).
 - `resolve`: the differences a person must decide. `buildResolveRows(source)` builds the rows from a comparison, `resolveActions` says which of `pull`, `push`, `prune` and `skip` a difference may take, `checkResolveDecisions` rejects decisions that cannot stand, and `resolveCommands` turns approved decisions into CLI commands. `newerSide(kind)` tells which side holds the newer text.
 - `plan`: approval of saved push plans. `buildPlanSection` shows a plan with what it would overwrite, `checkPlanDecisions` validates the choices and `narrowPlan` reduces a plan to what the person kept.
+- `adopt`: which local keys remote lacks stay local-only. The doc (`AdoptReviewDoc`) holds the candidate keys by group (`AdoptGroup`); `adoptKeysOf` turns the page's `AdoptDecision` into key names, `initialAdoptSelection` gives the default (all when the remote has keys, none when it is empty) and `toAdoptResult` builds the result, which carries a count and the `local-only adopt --from-review` command but never the keys. The session hands the selection to `saveAdoption`; nothing is written to remote. Browser only: the VS Code extension does not claim adopt reviews.
 
 ## Testing
 

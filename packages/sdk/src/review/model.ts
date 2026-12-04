@@ -6,6 +6,7 @@ import {
   type KeyViolation,
 } from '@localness/contract/rules'
 import type { DeliveryKeyConvention } from '../schemas'
+import type { AdoptReviewDoc } from './adopt'
 import type { PlanReviewDoc } from './plan-doc'
 import type { ResolveReviewDoc } from './resolve'
 
@@ -63,9 +64,10 @@ export interface ExtractReviewDoc {
   rows: ReviewRow[]
 }
 
-export type ReviewDoc = ExtractReviewDoc | ResolveReviewDoc | PlanReviewDoc
+export type ReviewDoc =
+  ExtractReviewDoc | ResolveReviewDoc | PlanReviewDoc | AdoptReviewDoc
 
-export type ReviewKind = 'extract' | 'resolve' | 'plan'
+export type ReviewKind = 'extract' | 'resolve' | 'plan' | 'adopt'
 
 /** A doc written before kinds existed has no `kind` and is an extract review. */
 export function reviewKindOf(doc: ReviewDoc): ReviewKind {
@@ -74,6 +76,8 @@ export function reviewKindOf(doc: ReviewDoc): ReviewKind {
       return 'resolve'
     case 'plan':
       return 'plan'
+    case 'adopt':
+      return 'adopt'
     case 'extract':
     case undefined:
       return 'extract'
@@ -91,6 +95,8 @@ export function reviewSize(doc: ReviewDoc): number {
       return doc.rows.length
     case 'plan':
       return doc.plans.reduce((sum, plan) => sum + plan.keys.length, 0)
+    case 'adopt':
+      return doc.groups.reduce((sum, group) => sum + group.keys.length, 0)
     case 'extract':
     case undefined:
       return doc.rows.length

@@ -40,6 +40,9 @@ Commands:
   review start --kind plan <id>...
                        Open a page to approve one or more push plans, dropping
                        keys or locales before apply
+  review start --kind adopt
+                       Open a page to choose which local keys stay local-only
+                       (then run the command review wait prints)
   review wait <id>     Print the decisions once approved (JSON; "pending" after
                        --timeout)
   releases [use|create|add|remove]
@@ -57,6 +60,14 @@ Options:
   --keys <a,b>         Only these keys; for pull and push, take that side even
                        when both changed (local-only adopt: only these)
   --except <a,b>       local-only adopt: every local key but these
+  --groups <ids>       local-only adopt: only these groups (dir:prefix)
+  --except-groups <ids>
+                       local-only adopt: every group but these
+  --keys-file <file>   local-only adopt: --keys from a file (lines or JSON array)
+  --except-file <file> local-only adopt: --except from a file
+  --from-review <id>   local-only adopt: the selection of an approved adopt review
+  --full               local-only list: also print the keys
+  --include-local-only diff --json: also list the local-only entries
   --locales <en,ja>    Only these project locales
   --prune              Also remove keys remote does not have (pull)
   --into <dir>         Configured directory for keys with no place yet (pull, sync)
@@ -84,7 +95,8 @@ Options:
   --match <glob>       Keys to label, e.g. "checkout.*" (releases add/remove)
   --timeout <seconds>  How long review wait waits (default 90)
   --kind <kind>        review start: extract (default, needs a file), resolve
-                       (no file; the CLI reads the diff) or plan (plan ids)
+                       (no file; the CLI reads the diff), plan (plan ids) or
+                       adopt (local keys to keep local-only)
   --open <where>       Where review start shows the page: auto (default),
                        browser or editor
   -y, --yes            Skip the confirmation of --match; write local-only adopt

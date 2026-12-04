@@ -17,7 +17,7 @@ import {
   type LocalnessConfigInput,
 } from '@localness/sdk/sync'
 import { ENV_FILE, TOKEN_ENV, findEnvToken } from './env'
-import { localAddedKeys, remoteIsEmpty } from './local-only'
+import { adoptCandidates, remoteIsEmpty } from './local-only'
 import { clientOf, plural, type CliIo, type CliValues } from './shared'
 
 const SKIP_DIRS = new Set([
@@ -418,7 +418,7 @@ export async function runInit(io: CliIo, values: CliValues) {
       client,
     )
     if (comparison.localOnly.supported) {
-      const localAdded = localAddedKeys(comparison.entries).length
+      const localAdded = adoptCandidates(comparison.entries).keys.length
       const remoteEmpty = remoteIsEmpty(comparison)
       let adopted = comparison.localOnly.adoptedAt !== null
       if (!adopted && localAdded === 0) {

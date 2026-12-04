@@ -15,10 +15,12 @@ import {
   reviewPaths,
   reviewSize,
   takenNames,
+  toAdoptResult,
   toPlanCancelled,
   toResolveResult,
   toResult,
   writeJson,
+  type AdoptReviewDoc,
   type PlanReviewDoc,
   type ResolveReviewDoc,
   type ReviewClaim,
@@ -33,6 +35,7 @@ import {
   loadConfig,
   loadPlan,
 } from '@localness/sdk/sync'
+import { adoptCandidates, remoteIsEmpty } from '../local-only'
 import { lookupTexts } from '../lookup'
 import {
   configField,
@@ -46,7 +49,7 @@ import {
 import { startReviewServer } from './server'
 
 const USAGE =
-  'Usage: localness review start <file> [--open auto|browser|editor] | localness review start --kind resolve [--locales <a,b>] [--keys <a,b>] [--open auto|browser|editor] | localness review start --kind plan <id> [<id>…] [--open auto|browser|editor] | localness review wait <id> [--timeout <seconds>]'
+  'Usage: localness review start <file> [--open auto|browser|editor] | localness review start --kind resolve [--locales <a,b>] [--keys <a,b>] [--open auto|browser|editor] | localness review start --kind plan <id> [<id>…] [--open auto|browser|editor] | localness review start --kind adopt | localness review wait <id> [--timeout <seconds>]'
 const OPEN_MODES = ['auto', 'browser', 'editor']
 const START_WAIT_MS = 15_000
 // How long an editor gets to pick the review up before the browser does.
@@ -244,6 +247,47 @@ async function present(
   return 0
 }
 
+async function runAdoptStart(io: CliIo, values: CliValues) {
+  if (values.open === 'editor') {
+    throw new Error(
+      'The adopt review opens in the browser; drop --open editor.',
+    )
+  }
+  const { loaded, client } = await loadProject(io, values)
+  const [comparison, meta] = await Promise.all([
+    compareLocaleFiles(loaded, client),
+    client.meta(),
+  ])
+  if (!comparison.localOnly.supported) {
+    throw new Error('This Localness server does not support local-only keys.')
+  }
+  const { groups, keys } = adoptCandidates(comparison.entries)
+  if (keys.length === 0) {
+    const empty = { id: null, rows: 0, openedIn: null }
+    io.stdout(
+      values.json
+        ? `${JSON.stringify(empty)}\n`
+        : 'No local key needs a choice; "localness local-only adopt --none --yes" marks the project adopted.\n',
+    )
+    return 0
+  }
+  const now = Date.now()
+  await prepareReviewDir(loaded.root, now)
+  const doc: AdoptReviewDoc = {
+    kind: 'adopt',
+    id: randomBytes(4).toString('hex'),
+    createdAt: new Date(now).toISOString(),
+    project: meta.project?.name ?? String(loaded.config.project ?? ''),
+    sourceLocale: comparison.sourceLocale,
+    editor: editorOf(io.env),
+    open: 'browser',
+    config: values.config ? configField(io, loaded) : '',
+    remoteEmpty: remoteIsEmpty(comparison),
+    groups,
+  }
+  return present(io, values, loaded.root, doc, 'browser')
+}
+
 async function runPlanStart(io: CliIo, values: CliValues, ids: string[]) {
   const open = values.open ?? 'auto'
   if (!OPEN_MODES.includes(open)) {
@@ -294,6 +338,7 @@ function nounOf(doc: ReviewDoc) {
       return 'text'
     case 'resolve':
     case 'plan':
+    case 'adopt':
       return 'key'
     default: {
       const unhandled: never = doc
@@ -308,6 +353,8 @@ function cancelledResult(doc: ReviewDoc) {
       return toResolveResult(doc, 'cancelled', [])
     case 'plan':
       return toPlanCancelled(doc)
+    case 'adopt':
+      return toAdoptResult(doc, 'cancelled')
     case 'extract':
     case undefined:
       return toResult(doc, 'cancelled', [])
@@ -350,6 +397,7 @@ async function runServe(io: CliIo, values: CliValues, id: string) {
           ? takenNames(loaded, client, doc.sourceLocale)
           : undefined,
       loaded: doc.kind === 'plan' ? loaded : undefined,
+      saveAdoption: (selection) => writeJson(files.selection, selection),
       onDone: (result) => writeJson(files.result, result),
     })
     const close = () => {
@@ -421,13 +469,18 @@ async function runWait(io: CliIo, values: CliValues, id: string) {
 
 function reviewKind(value: string | undefined): EditorKind {
   const kind = value ?? 'extract'
-  if (kind !== 'extract' && kind !== 'resolve' && kind !== 'plan') {
-    throw new Error('--kind takes extract, resolve or plan.')
+  if (
+    kind !== 'extract' &&
+    kind !== 'resolve' &&
+    kind !== 'plan' &&
+    kind !== 'adopt'
+  ) {
+    throw new Error('--kind takes extract, resolve, plan or adopt.')
   }
   return kind
 }
 
-type EditorKind = 'extract' | 'resolve' | 'plan'
+type EditorKind = 'extract' | 'resolve' | 'plan' | 'adopt'
 
 /** An interactive page where the person decides an extraction or a diff. */
 export async function runReview(
@@ -459,6 +512,11 @@ function startReview(io: CliIo, values: CliValues, args: string[]) {
       return startPlan(io, values, args)
     case 'resolve':
       return startResolve(io, values, args)
+    case 'adopt':
+      if (args.length > 0) {
+        throw new Error('review start --kind adopt takes no file.')
+      }
+      return runAdoptStart(io, values)
     case 'extract':
       return startExtract(io, values, args)
     default: {

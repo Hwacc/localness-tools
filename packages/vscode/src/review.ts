@@ -16,6 +16,7 @@ import {
   reviewPaths,
   reviewSize,
   takenNames,
+  toAdoptResult,
   toPlanCancelled,
   toResolveResult,
   toResult,
@@ -38,6 +39,8 @@ function panelTitle(doc: ReviewDoc) {
       return `Localness push plans (${count})`
     case 'resolve':
       return `Localness resolve (${count})`
+    case 'adopt':
+      return `Localness local-only keys (${count})`
     case 'extract':
     case undefined:
       return `Localness review (${count})`
@@ -54,6 +57,8 @@ function reviewLabel(doc: ReviewDoc) {
       return `Push plans ${doc.id}`
     case 'resolve':
       return `Resolve ${doc.id}`
+    case 'adopt':
+      return `Local-only keys ${doc.id}`
     case 'extract':
     case undefined:
       return `Review ${doc.id}`
@@ -70,6 +75,7 @@ function reviewDescription(doc: ReviewDoc) {
     case 'plan':
       return `${count} keys in ${doc.plans.length} plans`
     case 'resolve':
+    case 'adopt':
       return `${count} keys`
     case 'extract':
     case undefined:
@@ -87,6 +93,8 @@ function cancelledResult(doc: ReviewDoc) {
       return toPlanCancelled(doc)
     case 'resolve':
       return toResolveResult(doc, 'cancelled', [])
+    case 'adopt':
+      return toAdoptResult(doc, 'cancelled')
     case 'extract':
     case undefined:
       return toResult(doc, 'cancelled', [])
@@ -279,7 +287,13 @@ class ReviewHost implements vscode.Disposable {
             `Localness: ${message.message}`,
           )
         case 'open':
-          if (doc.kind === 'resolve' || doc.kind === 'plan') return
+          if (
+            doc.kind === 'resolve' ||
+            doc.kind === 'plan' ||
+            doc.kind === 'adopt'
+          ) {
+            return
+          }
           return openRow(doc.rows.find((row) => row.index === message.index))
         case 'openLocation':
           if (doc.kind !== 'resolve') return

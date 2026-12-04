@@ -1,5 +1,12 @@
 import type { LoadedConfig } from '../sync/config'
 import {
+  adoptKeysOf,
+  toAdoptResult,
+  type AdoptDecision,
+  type AdoptReviewResult,
+  type AdoptSelection,
+} from './adopt'
+import {
   checkDecisions,
   decisionWarnings,
   toResult,
@@ -22,16 +29,19 @@ import {
   type ResolveReviewResult,
 } from './resolve'
 
+export type AnyReviewResult =
+  ReviewResult | ResolveReviewResult | PlanReviewResult | AdoptReviewResult
+
 export interface ReviewSessionOptions {
   doc: ReviewDoc
   /** New names that already exist on the project or in the local file. Extract only. */
   taken?(names: string[]): Promise<Set<string>>
   /** The config whose plans a plan review reads and replaces. */
   loaded?: LoadedConfig
+  /** Keeps what an adopt review chose, before the result is written. Adopt only. */
+  saveAdoption?(selection: AdoptSelection): Promise<void> | void
   /** Called once, after the page approves or cancels. */
-  onDone(
-    result: ReviewResult | ResolveReviewResult | PlanReviewResult,
-  ): Promise<void> | void
+  onDone(result: AnyReviewResult): Promise<void> | void
 }
 
 export interface ReviewResponse {
@@ -43,8 +53,25 @@ export interface ReviewSession {
   /** Answers one page request, whether it came over HTTP or a webview. */
   request(method: string, path: string, body?: unknown): Promise<ReviewResponse>
   /** Settles with what the page decided. */
-  done: Promise<ReviewResult | ResolveReviewResult | PlanReviewResult>
+  done: Promise<AnyReviewResult>
   readonly settled: boolean
+}
+
+function adoptDecisionOf(body: unknown): AdoptDecision {
+  const decision = body as { none?: unknown; groups?: unknown } | null
+  if (!Array.isArray(decision?.groups)) throw new Error('Expected "groups".')
+  return {
+    none: decision.none === true,
+    groups: decision.groups.map((value: unknown) => {
+      const group = value as { all?: unknown; keys?: unknown } | null
+      return {
+        all: group?.all === true,
+        keys: Array.isArray(group?.keys)
+          ? group.keys.filter((key): key is number => Number.isInteger(key))
+          : [],
+      }
+    }),
+  }
 }
 
 function planDecisionsOf(body: unknown): PlanDecision[] {
@@ -111,17 +138,11 @@ export function createReviewSession(
   options: ReviewSessionOptions,
 ): ReviewSession {
   const { doc } = options
-  let finish!: (
-    result: ReviewResult | ResolveReviewResult | PlanReviewResult,
-  ) => void
-  const done = new Promise<
-    ReviewResult | ResolveReviewResult | PlanReviewResult
-  >((resolve) => (finish = resolve))
+  let finish!: (result: AnyReviewResult) => void
+  const done = new Promise<AnyReviewResult>((resolve) => (finish = resolve))
   let settled = false
 
-  const settle = async (
-    result: ReviewResult | ResolveReviewResult | PlanReviewResult,
-  ) => {
+  const settle = async (result: AnyReviewResult) => {
     settled = true
     await options.onDone(result)
     finish(result)
@@ -158,6 +179,22 @@ export function createReviewSession(
         }
         case '/api/cancel':
           return settle(toResolveResult(doc, 'cancelled', []))
+        default:
+          return { status: 404, body: { error: 'Not found.' } }
+      }
+    }
+    if (doc.kind === 'adopt') {
+      const save = options.saveAdoption
+      if (!save) throw new Error('Adopt review needs saveAdoption.')
+      switch (path) {
+        case '/api/submit': {
+          const decision = adoptDecisionOf(body)
+          const keys = adoptKeysOf(doc, decision)
+          await save({ id: doc.id, none: decision.none, keys })
+          return settle(toAdoptResult(doc, 'approved', keys.length))
+        }
+        case '/api/cancel':
+          return settle(toAdoptResult(doc, 'cancelled'))
         default:
           return { status: 404, body: { error: 'Not found.' } }
       }

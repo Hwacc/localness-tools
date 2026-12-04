@@ -716,18 +716,37 @@ describe('commands', () => {
       expect(preview).toMatchObject({
         config: 'localness.config.json',
         adoptedAt: null,
-        wouldAdd: ['legacy_a', 'legacy_b', 'old_c'],
+        written: false,
+        count: 3,
         remoteEmpty: false,
+        groupsTruncated: 0,
       })
+      expect(preview).not.toHaveProperty('wouldAdd')
       expect(preview.groups).toEqual([
         {
+          id: 'locales:legacy',
           dir: 'locales',
           prefix: 'legacy',
           count: 2,
           samples: ['legacy_a', 'legacy_b'],
         },
-        { dir: 'locales', prefix: 'old', count: 1, samples: ['old_c'] },
+        {
+          id: 'locales:old',
+          dir: 'locales',
+          prefix: 'old',
+          count: 1,
+          samples: ['old_c'],
+        },
       ])
+      const listed = JSON.parse(
+        await readFile(join(root, preview.listPath), 'utf8'),
+      )
+      expect(
+        listed.groups.flatMap((group: { keys: string[] }) => group.keys),
+      ).toEqual(['legacy_a', 'legacy_b', 'old_c'])
+      expect(preview.listPath).toMatch(
+        /^\.localness\/local-only\/adopt-.*\.json$/,
+      )
       expect(
         await cli(['local-only', 'adopt', '--yes', '--dry-run'], remote.fetch),
       ).toBe(0)
@@ -735,13 +754,60 @@ describe('commands', () => {
 
       expect(
         await cli(
-          ['local-only', 'adopt', '--except', 'old_c', '--yes'],
+          ['local-only', 'adopt', '--except-groups', 'locales:old', '--yes'],
           remote.fetch,
         ),
       ).toBe(0)
       expect(remote.server.localOnlyWrites).toEqual([
         { mode: 'add', keys: ['legacy_a', 'legacy_b'], adopt: true },
       ])
+      remote.server.localOnlyWrites.length = 0
+      remote.server.localOnly = { adoptedAt: null, keys: [] }
+      await put('keys.txt', 'old_c\n\nlegacy_b\n')
+      expect(
+        await cli(
+          [
+            'local-only',
+            'adopt',
+            '--groups',
+            'locales:legacy',
+            '--except-file',
+            'keys.txt',
+            '--yes',
+          ],
+          remote.fetch,
+        ),
+      ).toBe(0)
+      expect(remote.server.localOnlyWrites[0]!.keys).toEqual(['legacy_a'])
+      expect(
+        await cli(
+          [
+            'local-only',
+            'adopt',
+            '--keys-file',
+            'keys.txt',
+            '--groups',
+            'locales:old',
+          ],
+          remote.fetch,
+        ),
+      ).toBe(2)
+      expect(
+        await cli(['local-only', 'adopt', '--groups', 'nope'], remote.fetch),
+      ).toBe(2)
+      expect(err.join('')).toMatch(/Unknown group: nope/)
+      remote.server.localOnly = { adoptedAt: null, keys: [] }
+      expect(
+        await cli(
+          ['local-only', 'adopt', '--except', 'old_c', '--yes'],
+          remote.fetch,
+        ),
+      ).toBe(0)
+      expect(remote.server.localOnlyWrites.at(-1)).toEqual({
+        mode: 'add',
+        keys: ['legacy_a', 'legacy_b'],
+        adopt: true,
+      })
       expect(
         await cli(['local-only', 'adopt', '--keys', 'home'], remote.fetch),
       ).toBe(2)
@@ -755,10 +821,14 @@ describe('commands', () => {
 
       out.length = 0
       expect(await cli(['local-only', '--json'], remote.fetch)).toBe(0)
-      expect(JSON.parse(out.join(''))).toMatchObject({
-        adoptedAt: 'now',
-        keys: ['legacy_a', 'legacy_b'],
-      })
+      const summary = JSON.parse(out.join(''))
+      expect(summary).toMatchObject({ adoptedAt: 'now', count: 2 })
+      expect(summary).not.toHaveProperty('keys')
+      out.length = 0
+      expect(await cli(['local-only', '--json', '--full'], remote.fetch)).toBe(
+        0,
+      )
+      expect(JSON.parse(out.join('')).keys).toEqual(['legacy_a', 'legacy_b'])
     })
 
     it('adopt --none only marks the project, so everything pushes normally', async () => {
@@ -785,8 +855,15 @@ describe('commands', () => {
         supported: true,
         count: 3,
       })
+      expect(diff.differences).toEqual([])
+      out.length = 0
       expect(
-        diff.differences.map((entry: { kind: string }) => entry.kind),
+        await cli(['diff', '--json', '--include-local-only'], remote.fetch),
+      ).toBe(0)
+      expect(
+        JSON.parse(out.join('')).differences.map(
+          (entry: { kind: string }) => entry.kind,
+        ),
       ).toEqual(['local-only', 'local-only', 'local-only'])
       out.length = 0
       expect(await cli(['diff'], remote.fetch)).toBe(0)
@@ -806,6 +883,98 @@ describe('commands', () => {
       expect(JSON.parse(out.join('')).keys).toMatchObject([
         { key: 'legacy_a', create: { sourceText: 'A' } },
       ])
+    })
+
+    it('adopt --from-review applies an approved selection and skips keys that are no longer candidates', async () => {
+      const remote = await legacy()
+      expect(
+        await cli(
+          ['local-only', 'adopt', '--from-review', 'abcd1234', '--yes'],
+          remote.fetch,
+        ),
+      ).toBe(2)
+      expect(err.join('')).toMatch(/No approved adoption/)
+
+      await put(
+        '.localness/review/abcd1234.selection.json',
+        JSON.stringify({
+          id: 'abcd1234',
+          none: false,
+          keys: ['legacy_a', 'legacy_b', 'gone'],
+        }),
+      )
+      remote.keys.legacy_b = {
+        en: { draftText: 'B', publishedText: 'B' },
+      }
+      out.length = 0
+      expect(
+        await cli(
+          [
+            'local-only',
+            'adopt',
+            '--from-review',
+            'abcd1234',
+            '--yes',
+            '--json',
+          ],
+          remote.fetch,
+        ),
+      ).toBe(0)
+      expect(JSON.parse(out.join(''))).toMatchObject({
+        written: true,
+        count: 1,
+        skipped: 2,
+      })
+      expect(remote.server.localOnlyWrites).toEqual([
+        { mode: 'add', keys: ['legacy_a'], adopt: true },
+      ])
+
+      await put(
+        '.localness/review/abcd1234.selection.json',
+        JSON.stringify({ id: 'abcd1234', none: true, keys: [] }),
+      )
+      expect(
+        await cli(
+          ['local-only', 'adopt', '--from-review', 'abcd1234', '--yes'],
+          remote.fetch,
+        ),
+      ).toBe(0)
+      expect(remote.server.localOnlyWrites.at(-1)).toEqual({
+        mode: 'add',
+        keys: [],
+        adopt: true,
+      })
+      expect(
+        await cli(
+          ['local-only', 'adopt', '--from-review', 'abcd1234', '--none'],
+          remote.fetch,
+        ),
+      ).toBe(2)
+    })
+
+    it('adopt summarises at most 20 groups', async () => {
+      await put('localness.config.json', JSON.stringify(files))
+      const texts = Object.fromEntries(
+        Array.from({ length: 25 }, (_, i) => [
+          `p${String(i).padStart(2, '0')}_x`,
+          'X',
+        ]),
+      )
+      await put('locales/en.json', JSON.stringify(texts))
+      const remote = project({})
+      remote.server.localOnly = { adoptedAt: null, keys: [] }
+      expect(await cli(['local-only', 'adopt', '--json'], remote.fetch)).toBe(0)
+      const result = JSON.parse(out.join(''))
+      expect(result).toMatchObject({
+        count: 25,
+        groupsTruncated: 5,
+        remoteEmpty: true,
+      })
+      expect(result.groups).toHaveLength(20)
+      const listed = JSON.parse(
+        await readFile(join(root, result.listPath), 'utf8'),
+      )
+      expect(listed.groups).toHaveLength(25)
     })
 
     it('add and remove edit the list', async () => {

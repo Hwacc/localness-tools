@@ -166,7 +166,7 @@ export async function runDiff(io: CliIo, values: CliValues) {
             count: localOnlyKeys,
           },
           files,
-          differences: entries,
+          differences: values['include-local-only'] ? entries : open,
         },
         null,
         2,

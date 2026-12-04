@@ -5,9 +5,7 @@ import {
   createReviewSession,
   reviewKindOf,
   reviewPage,
-  type PlanReviewResult,
-  type ResolveReviewResult,
-  type ReviewResult,
+  type AnyReviewResult,
   type ReviewSessionOptions,
 } from '@localness/sdk/review'
 
@@ -17,7 +15,7 @@ export interface RunningReview {
   server: Server
   url: string
   /** Settles with what the page decided. */
-  done: Promise<ReviewResult | ResolveReviewResult | PlanReviewResult>
+  done: Promise<AnyReviewResult>
 }
 
 function readBody(request: IncomingMessage) {
