@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   LocalnessError,
+  MAX_LOCAL_ONLY_KEYS,
   createClient,
   draftConflictOf,
   findRelease,
@@ -126,6 +127,41 @@ describe('client requests', () => {
       fetch,
     }).meta()
     expect(meta.sourceLocale).toBe('en')
+  })
+
+  it('reads local-only state and splits a large write, adopting on the last request', async () => {
+    const { fetch, calls } = mockFetch((call) =>
+      call.method === 'GET'
+        ? { body: { adoptedAt: null, keys: ['a'] } }
+        : {
+            body: {
+              adoptedAt: 'now',
+              added: (call.body as { keys: string[] }).keys.length,
+              removed: 0,
+            },
+          },
+    )
+    const client = createClient({ baseUrl: BASE_URL, token: TOKEN, fetch })
+    expect(await client.localOnly()).toEqual({ adoptedAt: null, keys: ['a'] })
+    expect(calls[0]!.url.pathname).toBe('/api/v1/local-only')
+
+    const keys = Array.from(
+      { length: MAX_LOCAL_ONLY_KEYS + 1 },
+      (_, i) => `k${i}`,
+    )
+    const result = await client.setLocalOnly({ mode: 'add', keys, adopt: true })
+    expect(result).toEqual({ adoptedAt: 'now', added: keys.length, removed: 0 })
+    const posts = calls
+      .slice(1)
+      .map((call) => call.body as Record<string, unknown>)
+    expect(posts.map((body) => (body.keys as string[]).length)).toEqual([
+      MAX_LOCAL_ONLY_KEYS,
+      1,
+    ])
+    expect(posts.map((body) => body.adopt)).toEqual([undefined, true])
+
+    await client.setLocalOnly({ mode: 'add', keys: [], adopt: true })
+    expect(calls.at(-1)!.body).toEqual({ mode: 'add', keys: [], adopt: true })
   })
 })
 

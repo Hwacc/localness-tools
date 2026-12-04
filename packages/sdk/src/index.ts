@@ -1,4 +1,9 @@
-export { createClient, draftConflictOf, findRelease } from './client'
+export {
+  MAX_LOCAL_ONLY_KEYS,
+  createClient,
+  draftConflictOf,
+  findRelease,
+} from './client'
 export type {
   ClientOptions,
   CreateKeyInput,

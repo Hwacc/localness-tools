@@ -31,6 +31,8 @@ export type {
 } from './local'
 export { fetchPlatformTexts, platformTextOf } from './platform'
 export type { FetchPlatformTextsOptions, PlatformTexts } from './platform'
+export { fetchLocalOnly } from './local-only'
+export type { LocalOnlyInfo } from './local-only'
 export { DIFF_KINDS, compareLocaleFiles, diffLocaleTexts } from './diff'
 export type {
   CompareOptions,

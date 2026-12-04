@@ -39,8 +39,12 @@ type Texts = Record<string, { draftText?: string; publishedText?: string }>
 function platform(
   keys: Record<string, Texts>,
   meta: Record<string, unknown> = {},
+  localOnly?: { adoptedAt: string | null; keys: string[] },
 ) {
   return mockFetch((call) => {
+    if (call.url.pathname.endsWith('/local-only')) {
+      return localOnly ? { body: localOnly } : { status: 404, body: {} }
+    }
     if (call.url.pathname.endsWith('/meta')) {
       return {
         body: {
@@ -363,6 +367,64 @@ describe('locale file sync', () => {
     expect(describeBlocked(plan.blocked[0]!, 'en')).toMatch(/key convention/)
   })
 
+  it('turns a local-added key the project lists as local-only into local-only, which push skips', async () => {
+    const loaded = await setup()
+    await writeFile(
+      join(root, 'locales', 'en.json'),
+      JSON.stringify({ a: 'A', frozen: 'F', fresh: 'N' }),
+    )
+    const keys: Record<string, Texts> = {
+      a: { en: { publishedText: 'A', draftText: 'A' } },
+    }
+    const client = createClient({
+      baseUrl: BASE_URL,
+      token: TOKEN,
+      fetch: platform(keys, {}, { adoptedAt: 'then', keys: ['frozen'] }).fetch,
+    })
+    const comparison = await compareLocaleFiles(loaded, client)
+    expect(comparison.localOnly).toEqual({
+      supported: true,
+      adoptedAt: 'then',
+      keys: ['frozen'],
+    })
+    expect(comparison.entries.map((entry) => [entry.key, entry.kind])).toEqual([
+      ['fresh', 'local-added'],
+      ['frozen', 'local-only'],
+    ])
+    expect(
+      planPush(loaded, comparison, { kinds: PUSH_KINDS }).keys.map(
+        (item) => item.key,
+      ),
+    ).toEqual(['fresh'])
+    expect(
+      planPush(loaded, comparison, { kinds: FORCED_PUSH_KINDS }).keys.map(
+        (item) => item.key,
+      ),
+    ).toEqual(['fresh', 'frozen'])
+    expect(PUSH_KINDS).not.toContain('local-only')
+  })
+
+  it('treats a server without /local-only as unsupported', async () => {
+    const loaded = await setup()
+    await writeFile(
+      join(root, 'locales', 'en.json'),
+      JSON.stringify({ x: 'X' }),
+    )
+    const client = createClient({
+      baseUrl: BASE_URL,
+      token: TOKEN,
+      fetch: platform({}).fetch,
+    })
+    const comparison = await compareLocaleFiles(loaded, client)
+    expect(comparison.localOnly).toEqual({
+      supported: false,
+      adoptedAt: null,
+      keys: [],
+    })
+    expect(comparison.entries.map((entry) => entry.kind)).toEqual([
+      'local-added',
+    ])
+  })
   it('records a base, then plans pushes for local changes only', async () => {
     const loaded = await setup()
     await writeFile(
@@ -604,6 +666,9 @@ describe('locale file sync', () => {
       JSON.stringify({ c: 'C' }),
     )
     const { fetch, calls } = mockFetch((call) => {
+      if (call.url.pathname.endsWith('/local-only')) {
+        return { status: 404, body: {} }
+      }
       if (call.url.pathname.endsWith('/meta')) {
         return {
           body: {

@@ -10,6 +10,7 @@ import {
   configField,
   list,
   loadProject,
+  plural,
   printWarnings,
   type CliIo,
   type CliValues,
@@ -37,6 +38,8 @@ function detail(entry: DiffEntry): string {
       return `${quote(local)} (deleted on remote)`
     case 'local-added':
       return `${quote(local)} (${entry.onPlatform ? 'no text' : 'not'} on remote)`
+    case 'local-only':
+      return `${quote(local)} (kept local only, not pushed)`
     case 'local-changed':
       return `${quote(platform)} → ${quote(local)}`
     case 'local-deleted':
@@ -138,6 +141,16 @@ export async function runDiff(io: CliIo, values: CliValues) {
   printWarnings(io, comparison.warnings)
   const files = filesByLocale(comparison)
   const { entries } = comparison
+  const open = entries.filter((entry) => entry.kind !== 'local-only')
+  const localOnlyKeys = new Set(
+    entries
+      .filter((entry) => entry.kind === 'local-only')
+      .map((entry) => entry.key),
+  ).size
+  const kept =
+    localOnlyKeys > 0
+      ? `${plural(localOnlyKeys, 'local-only key')} kept out of pushes; "localness push --keys <key>" sends one.\n`
+      : ''
   if (values.json) {
     io.stdout(
       `${JSON.stringify(
@@ -147,6 +160,11 @@ export async function runDiff(io: CliIo, values: CliValues) {
           locales: comparison.locales,
           content: comparison.content,
           hasBase: comparison.base !== null,
+          localOnly: {
+            adopted: comparison.localOnly.adoptedAt !== null,
+            supported: comparison.localOnly.supported,
+            count: localOnlyKeys,
+          },
           files,
           differences: entries,
         },
@@ -154,19 +172,20 @@ export async function runDiff(io: CliIo, values: CliValues) {
         2,
       )}\n`,
     )
-  } else if (entries.length === 0) {
+  } else if (open.length === 0) {
     io.stdout(
       `Up to date: ${comparison.locales.length} locale files match the remote ${comparison.content} text.\n`,
     )
+    io.stdout(kept)
   } else {
     for (const locale of comparison.locales) {
-      const own = entries.filter((entry) => entry.locale === locale)
+      const own = open.filter((entry) => entry.locale === locale)
       if (own.length === 0) continue
       io.stdout(`${files[locale]?.join(', ')} (${locale})\n`)
       for (const entry of own) io.stdout(`${describeEntry(entry)}\n`)
     }
     io.stdout(
-      `\n${entries.length} differences against the remote ${comparison.content} text: ${countKinds(entries)}.\n`,
+      `\n${open.length} differences against the remote ${comparison.content} text: ${countKinds(open)}.\n`,
     )
     if (comparison.base === null) {
       io.stdout(
@@ -174,15 +193,16 @@ export async function runDiff(io: CliIo, values: CliValues) {
       )
     }
     for (const [kinds, hint] of HINTS) {
-      if (entries.some((entry) => kinds.includes(entry.kind))) {
+      if (open.some((entry) => kinds.includes(entry.kind))) {
         io.stdout(`${hint}\n`)
       }
     }
-    if (entries.some((entry) => entry.target.by === 'unrouted')) {
+    io.stdout(kept)
+    if (open.some((entry) => entry.target.by === 'unrouted')) {
       io.stdout(
         'Keys that match no directory stay unwritten until a person picks one: "pull --keys <key> --into <dir>".\n',
       )
     }
   }
-  return entries.length > 0 ? EXIT_DIFFERENT : 0
+  return open.length > 0 ? EXIT_DIFFERENT : 0
 }

@@ -31,6 +31,7 @@ export const EXIT_ERROR = 2
 export const OPTIONS = {
   config: { type: 'string' },
   keys: { type: 'string' },
+  except: { type: 'string' },
   locales: { type: 'string' },
   prune: { type: 'boolean' },
   'dry-run': { type: 'boolean' },

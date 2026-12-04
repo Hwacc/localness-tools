@@ -12,6 +12,8 @@ import {
   keyDraftConflictSchema,
   keyNameSuggestionSchema,
   keyWriteResultSchema,
+  localOnlyStateSchema,
+  localOnlyWriteResultSchema,
   projectReleaseSchema,
   releaseMembershipResultSchema,
   type CaptureKeySearch,
@@ -26,12 +28,17 @@ import {
   type KeyDraftConflict,
   type KeyNameSuggestion,
   type KeyWriteResult,
+  type LocalOnlyState,
+  type LocalOnlyWriteInput,
+  type LocalOnlyWriteResult,
   type ProjectRelease,
   type ReleaseMembershipResult,
 } from './schemas'
 
 export const DEFAULT_KEY_STATES_PAGE_SIZE = 1000
 export const MAX_KEY_STATES_PAGE_SIZE = 5000
+/** Keys per POST /local-only; setLocalOnly splits larger sets. */
+export const MAX_LOCAL_ONLY_KEYS = 5000
 
 export interface ClientOptions {
   baseUrl: string
@@ -144,6 +151,14 @@ export interface LocalnessClient {
     input: ReleaseMembershipInput,
     scope?: WriteScope,
   ): Promise<ReleaseMembershipResult>
+  /** Local-only key names, see setLocalOnly; a server without the feature answers 
+ot-found. */
+  localOnly(scope?: Pick<Scope, 'project'>): Promise<LocalOnlyState>
+  /** Write token. Sets or clears local-only names, and with dopt marks the one-time freeze done; more than MAX_LOCAL_ONLY_KEYS keys go in several requests, dopt on the last. */
+  setLocalOnly(
+    input: LocalOnlyWriteInput,
+    scope?: WriteScope,
+  ): Promise<LocalOnlyWriteResult>
   /** Write token; spends the project's AI quota and writes nothing. */
   suggestKeyName(
     sourceText: string,
@@ -243,6 +258,39 @@ export function createClient(options: ClientOptions): LocalnessClient {
         { releaseId, kind: 'key', ids: keyIds, mode },
         releaseMembershipResultSchema,
       ),
+    localOnly: (scope) =>
+      get(
+        '/local-only',
+        { project: scope?.project ?? options.project },
+        localOnlyStateSchema,
+      ),
+    async setLocalOnly({ mode, keys, adopt }, scope) {
+      const total: LocalOnlyWriteResult = {
+        adoptedAt: null,
+        added: 0,
+        removed: 0,
+      }
+      let start = 0
+      do {
+        const end = start + MAX_LOCAL_ONLY_KEYS
+        const result = await send(
+          'POST',
+          '/local-only',
+          writeQuery(scope),
+          {
+            mode,
+            keys: keys.slice(start, end),
+            ...(adopt && end >= keys.length ? { adopt: true } : {}),
+          },
+          localOnlyWriteResultSchema,
+        )
+        total.adoptedAt = result.adoptedAt
+        total.added += result.added
+        total.removed += result.removed
+        start = end
+      } while (start < keys.length)
+      return total
+    },
     suggestKeyName: (sourceText, scope) =>
       send(
         'POST',
