@@ -1,3 +1,4 @@
+import { resolveActions } from '@localness/sdk/review'
 import {
   DIFF_KINDS,
   compareLocaleFiles,
@@ -5,13 +6,16 @@ import {
   type DiffEntry,
   type DiffKind,
 } from '@localness/sdk/sync'
+import { kindsOf, narrow } from './scope'
 import {
   EXIT_DIFFERENT,
   configField,
   list,
   loadProject,
   plural,
+  printBounded,
   printWarnings,
+  requestedKeys,
   type CliIo,
   type CliValues,
 } from './shared'
@@ -132,18 +136,50 @@ const HINTS: [readonly DiffKind[], string][] = [
   ],
 ]
 
+/** Whether a person decides the entry: the resolve page shows it. */
+function needsDecision(entry: DiffEntry) {
+  return resolveActions(entry).some((action) => action !== 'skip')
+}
+
+/** Entries a person decides first, then by kind, key and locale. */
+function byUrgency(entries: readonly DiffEntry[]) {
+  const rank = (entry: DiffEntry) => (needsDecision(entry) ? 0 : 1)
+  return [...entries].sort(
+    (a, b) =>
+      rank(a) - rank(b) ||
+      DIFF_KINDS.indexOf(a.kind) - DIFF_KINDS.indexOf(b.kind) ||
+      a.key.localeCompare(b.key) ||
+      a.locale.localeCompare(b.locale),
+  )
+}
+
+function tally(
+  names: readonly string[],
+  entries: readonly DiffEntry[],
+  field: 'kind' | 'locale',
+) {
+  const counts: Record<string, number> = {}
+  for (const name of names) {
+    const count = entries.filter((entry) => entry[field] === name).length
+    if (count > 0) counts[name] = count
+  }
+  return counts
+}
+
 export async function runDiff(io: CliIo, values: CliValues) {
   const { client, loaded } = await loadProject(io, values)
-  const comparison = await compareLocaleFiles(loaded, client, {
+  const kinds = kindsOf(values, DIFF_KINDS)
+  const compared = await compareLocaleFiles(loaded, client, {
     locales: list(values.locales),
-    keys: list(values.keys),
+    keys: await requestedKeys(io, values),
   })
+  const comparison = narrow(compared, kinds, values.match)
   printWarnings(io, comparison.warnings)
   const files = filesByLocale(comparison)
   const { entries } = comparison
   const open = entries.filter((entry) => entry.kind !== 'local-only')
   const localOnlyKeys = new Set(
-    entries
+    compared.entries
       .filter((entry) => entry.kind === 'local-only')
       .map((entry) => entry.key),
   ).size
@@ -152,26 +188,30 @@ export async function runDiff(io: CliIo, values: CliValues) {
       ? `${plural(localOnlyKeys, 'local-only key')} kept out of pushes; "localness push --keys <key>" sends one.\n`
       : ''
   if (values.json) {
-    io.stdout(
-      `${JSON.stringify(
-        {
-          config: configField(io, loaded),
-          sourceLocale: comparison.sourceLocale,
-          locales: comparison.locales,
-          content: comparison.content,
-          hasBase: comparison.base !== null,
-          localOnly: {
-            adopted: comparison.localOnly.adoptedAt !== null,
-            supported: comparison.localOnly.supported,
-            count: localOnlyKeys,
-          },
-          files,
-          differences: values['include-local-only'] ? entries : open,
-        },
-        null,
-        2,
-      )}\n`,
+    const listed = byUrgency(
+      values['include-local-only'] || kinds?.includes('local-only')
+        ? entries
+        : open,
     )
+    await printBounded(io, values, loaded.root, 'diff', (cap) => ({
+      config: configField(io, loaded),
+      sourceLocale: comparison.sourceLocale,
+      locales: comparison.locales,
+      content: comparison.content,
+      hasBase: comparison.base !== null,
+      localOnly: {
+        adopted: comparison.localOnly.adoptedAt !== null,
+        supported: comparison.localOnly.supported,
+        count: localOnlyKeys,
+      },
+      files,
+      counts: {
+        byKind: tally(DIFF_KINDS, listed, 'kind'),
+        byLocale: tally(comparison.locales, listed, 'locale'),
+      },
+      differences: cap(listed),
+      differencesTotal: listed.length,
+    }))
   } else if (open.length === 0) {
     io.stdout(
       `Up to date: ${comparison.locales.length} locale files match the remote ${comparison.content} text.\n`,

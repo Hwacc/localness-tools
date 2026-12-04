@@ -17,12 +17,16 @@ import {
 import type { LocalnessClient } from '@localness/sdk'
 import { countKinds, quote } from './diff'
 import { requireAdopted } from './local-only'
+import { kindsOf, narrow } from './scope'
 import {
   configField,
   list,
   loadProject,
   plural,
+  printBounded,
   printWarnings,
+  requestedKeys,
+  type Cap,
   type CliIo,
   type CliValues,
 } from './shared'
@@ -61,17 +65,31 @@ export async function planPushFrom(
   return { plan, path, leftOut }
 }
 
-export function pushJson({ plan, path, leftOut }: PlannedPush) {
+export function pushJson({ plan, path, leftOut }: PlannedPush, cap: Cap) {
+  const keys = [...plan.keys].sort(
+    (a, b) =>
+      Number(b.create !== null) - Number(a.create !== null) ||
+      a.key.localeCompare(b.key),
+  )
   return {
     id: path ? plan.id : null,
     path,
     expiresAt: path ? plan.expiresAt : null,
     sourceLocale: plan.sourceLocale,
     release: plan.release?.name ?? null,
-    keys: plan.keys,
-    blocked: plan.blocked,
-    warnings: plan.warnings,
-    leftOut: leftOut.map(({ locale, key, kind }) => ({ locale, key, kind })),
+    keys: cap(keys),
+    keysTotal: keys.length,
+    createdTotal: keys.filter((item) => item.create).length,
+    blocked: cap(plan.blocked),
+    blockedTotal: plan.blocked.length,
+    warnings: cap(plan.warnings),
+    warningsTotal: plan.warnings.length,
+    leftOut: cap(leftOut).map(({ locale, key, kind }) => ({
+      locale,
+      key,
+      kind,
+    })),
+    leftOutTotal: leftOut.length,
   }
 }
 
@@ -127,26 +145,34 @@ export function describePush(io: CliIo, planned: PlannedPush, dryRun: boolean) {
 
 export async function runPush(io: CliIo, values: CliValues) {
   const { client, loaded } = await loadProject(io, values)
-  const keys = list(values.keys)
-  const comparison = await compareLocaleFiles(loaded, client, {
+  const keys = await requestedKeys(io, values)
+  const only = kindsOf(
+    values,
+    FORCED_PUSH_KINDS.filter((kind) => kind !== 'local-only'),
+    ' (a local-only key is pushed only by naming it with --keys)',
+  )
+  const compared = await compareLocaleFiles(loaded, client, {
     locales: list(values.locales),
     keys,
   })
-  printWarnings(io, comparison.warnings)
-  if (!keys) requireAdopted(comparison)
+  printWarnings(io, compared.warnings)
+  if (!keys) requireAdopted(compared)
   const dryRun = values['dry-run'] ?? false
-  const planned = await planPushFrom(io, loaded, client, comparison, {
-    kinds: keys ? FORCED_PUSH_KINDS : PUSH_KINDS,
-    dryRun,
-  })
+  const planned = await planPushFrom(
+    io,
+    loaded,
+    client,
+    narrow(compared, only, values.match),
+    {
+      kinds: only ?? (keys ? FORCED_PUSH_KINDS : PUSH_KINDS),
+      dryRun,
+    },
+  )
   if (values.json) {
-    io.stdout(
-      `${JSON.stringify(
-        { config: configField(io, loaded), ...pushJson(planned) },
-        null,
-        2,
-      )}\n`,
-    )
+    await printBounded(io, values, loaded.root, 'push', (cap) => ({
+      config: configField(io, loaded),
+      ...pushJson(planned, cap),
+    }))
   } else {
     describePush(io, planned, dryRun)
   }
