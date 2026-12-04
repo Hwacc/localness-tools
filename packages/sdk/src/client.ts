@@ -151,10 +151,9 @@ export interface LocalnessClient {
     input: ReleaseMembershipInput,
     scope?: WriteScope,
   ): Promise<ReleaseMembershipResult>
-  /** Local-only key names, see setLocalOnly; a server without the feature answers 
-ot-found. */
+  /** Local-only key names, see setLocalOnly; a server without the feature answers `not-found`. */
   localOnly(scope?: Pick<Scope, 'project'>): Promise<LocalOnlyState>
-  /** Write token. Sets or clears local-only names, and with dopt marks the one-time freeze done; more than MAX_LOCAL_ONLY_KEYS keys go in several requests, dopt on the last. */
+  /** Write token. Sets or clears local-only names, and with `adopt` marks the one-time freeze done; more than MAX_LOCAL_ONLY_KEYS keys go in several requests, `adopt` on the last. */
   setLocalOnly(
     input: LocalOnlyWriteInput,
     scope?: WriteScope,
