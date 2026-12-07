@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The Local Files view has a **Kept local only** group: keys the project lists as local-only (`localness local-only`). They are never pushed unless named, and do not count in the badge.
+- Matches the new `localness` CLI: local-only keys, and the adoption review page, which opens in the browser and is left alone by the editor tab handler.
+
 ## 0.3.0
 
 - Push plans can be approved in an editor tab. When an agent runs `localness review start --kind plan <id…>`, the page lists every key and locale each plan would write (remote text → locale file text). Untick keys or single locales, or reject a whole plan, then Approve; a narrowed plan is saved under a new id for `localness apply`. Cancel leaves the plans untouched.
