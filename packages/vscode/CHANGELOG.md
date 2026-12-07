@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - The **Keys** view is now **Remote**: the remote keys grouped by their display-locale state (Not published, Outdated, Edited, Published), with the share of keys whose published text is up to date and the active release filter in the view description.
 - Keys only in the locale files, and keys kept local only, moved out of that view; they stay in Local Files, hovers, hints and diagnostics.
