@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.3
 
 - Keys kept local only show their locale-file text on hover again, and no longer get "Key not found on remote".
 - Their hover, and their tooltip in the Keys view, say **Kept local only** instead of "Only in the locale files".
