@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1
 
 - Keys that exist only in the locale files, including keys kept local only, now show a **Translations (locale files)** list in the hover: `In file`, `Empty` or `Missing` for each locale the Local Files comparison covers, read from the files with no request.
 - Hover states are now coloured badges instead of a dot or icon plus text, in the **Translations** lists and the per-locale headers.
