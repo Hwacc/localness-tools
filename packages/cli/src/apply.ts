@@ -14,6 +14,7 @@ import {
   configField,
   loadProject,
   plural,
+  printBounded,
   type CliIo,
   type CliValues,
 } from './shared'
@@ -68,13 +69,13 @@ export async function runApply(
   await writeBase(loaded, recordPush(await readBase(loaded), plan, result))
 
   if (values.json) {
-    io.stdout(
-      `${JSON.stringify(
-        { config: configField(io, loaded), id, ...result },
-        null,
-        2,
-      )}\n`,
-    )
+    await printBounded(io, values, loaded.root, 'apply', (cap) => ({
+      config: configField(io, loaded),
+      id,
+      written: cap(result.written),
+      writtenTotal: result.written.length,
+      failed: result.failed,
+    }))
   } else {
     for (const done of result.written) {
       const parts = [

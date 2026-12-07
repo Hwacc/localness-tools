@@ -37,15 +37,18 @@ export type {
 export {
   buildResolveRows,
   checkResolveDecisions,
+  formatResolveCommand,
   newerSide,
   pullNeedsInto,
   resolveActions,
+  resolveCommandGroups,
   resolveCommands,
   toResolveResult,
 } from './resolve'
 export type {
   ResolveAction,
   ResolveCell,
+  ResolveCommandGroup,
   ResolveDecision,
   ResolveEmpty,
   ResolveLocation,

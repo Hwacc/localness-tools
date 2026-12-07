@@ -5,7 +5,14 @@ import {
   type ProjectRelease,
 } from '@localness/sdk'
 import { writeConfigFields, type LoadedConfig } from '@localness/sdk/sync'
-import { loadProject, plural, type CliIo, type CliValues } from './shared'
+import {
+  globToRegExp,
+  loadProject,
+  plural,
+  printBounded,
+  type CliIo,
+  type CliValues,
+} from './shared'
 
 const USAGE = `Usage:
   localness releases                      List releases; * marks the config's
@@ -13,21 +20,6 @@ const USAGE = `Usage:
   localness releases create <name> [--use]
   localness releases add <release> <key...> | --match <glob> [--yes]
   localness releases remove <release> <key...> | --match <glob> [--yes]`
-
-/** `*` matches any run of characters, `?` one; the whole key must match. */
-export function globToRegExp(glob: string) {
-  const source = glob
-    .split('')
-    .map((char) =>
-      char === '*'
-        ? '.*'
-        : char === '?'
-          ? '.'
-          : char.replace(/[.+^${}()|[\]\\]/g, '\\$&'),
-    )
-    .join('')
-  return new RegExp(`^${source}$`)
-}
 
 async function releasesOf(client: LocalnessClient) {
   const meta = await client.meta()
@@ -85,6 +77,7 @@ async function label(
   io: CliIo,
   values: CliValues,
   client: LocalnessClient,
+  root: string,
   mode: 'add' | 'remove',
   [name, ...keys]: string[],
 ) {
@@ -131,9 +124,14 @@ async function label(
     mode,
   })
   if (values.json) {
-    io.stdout(
-      `${JSON.stringify({ release: release.name, mode, keys: targets.map((state) => state.key), changed }, null, 2)}\n`,
-    )
+    const names = targets.map((state) => state.key)
+    await printBounded(io, values, root, `releases-${mode}`, (cap) => ({
+      release: release.name,
+      mode,
+      keys: cap(names),
+      keysTotal: names.length,
+      changed,
+    }))
   } else {
     io.stdout(
       `${verb}led ${plural(changed, 'key')} ${mode === 'add' ? 'with' : 'from'} ${release.name}.\n`,
@@ -198,7 +196,7 @@ export async function runReleases(
     }
     case 'add':
     case 'remove':
-      return label(io, values, client, action, args)
+      return label(io, values, client, loaded.root, action, args)
     default:
       throw new Error(`Unknown releases action: ${action}.\n${USAGE}`)
   }

@@ -1,17 +1,19 @@
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import {
   buildPlanSection,
   buildResolveRows,
   claimReview,
+  formatResolveCommand,
   hasEditor,
   isAlive,
   parseReviewInput,
   prepareReviewDir,
   readJson,
+  resolveCommandGroups,
   reviewPaths,
   reviewSize,
   takenNames,
@@ -21,11 +23,13 @@ import {
   toResult,
   writeJson,
   type AdoptReviewDoc,
+  type AnyReviewResult,
   type PlanReviewDoc,
+  type ResolveAction,
   type ResolveReviewDoc,
+  type ResolveReviewResult,
   type ReviewClaim,
   type ReviewDoc,
-  type ReviewResult,
   type ReviewRow,
 } from '@localness/sdk/review'
 import {
@@ -38,18 +42,22 @@ import {
 import { adoptCandidates, remoteIsEmpty } from '../local-only'
 import { lookupTexts } from '../lookup'
 import {
+  SHOWN,
   configField,
+  cwdPath,
   list,
   loadProject,
   plural,
+  printBounded,
   printWarnings,
+  requestedKeys,
   type CliIo,
   type CliValues,
 } from '../shared'
 import { startReviewServer } from './server'
 
 const USAGE =
-  'Usage: localness review start <file> [--open auto|browser|editor] | localness review start --kind resolve [--locales <a,b>] [--keys <a,b>] [--open auto|browser|editor] | localness review start --kind plan <id> [<id>…] [--open auto|browser|editor] | localness review start --kind adopt | localness review wait <id> [--timeout <seconds>]'
+  'Usage: localness review start <file> [--open auto|browser|editor] | localness review start --kind resolve [--locales <a,b>] [--keys <a,b> | --keys-file <file>] [--open auto|browser|editor] | localness review start --kind plan <id> [<id>…] [--open auto|browser|editor] | localness review start --kind adopt | localness review wait <id> [--timeout <seconds>] [--full]'
 const OPEN_MODES = ['auto', 'browser', 'editor']
 const START_WAIT_MS = 15_000
 // How long an editor gets to pick the review up before the browser does.
@@ -161,7 +169,7 @@ async function runResolveStart(io: CliIo, values: CliValues) {
   const [comparison, meta] = await Promise.all([
     compareLocaleFiles(loaded, client, {
       locales: list(values.locales),
-      keys: list(values.keys),
+      keys: await requestedKeys(io, values),
     }),
     client.meta(),
   ])
@@ -430,6 +438,77 @@ async function runServe(io: CliIo, values: CliValues, id: string) {
   }
 }
 
+/**
+ * A resolve result without its items, which go to a file next to the review.
+ * A command with more than `SHOWN` keys reads them from a keys file there.
+ */
+async function resolveSummary(
+  io: CliIo,
+  values: CliValues,
+  root: string,
+  result: ResolveReviewResult,
+) {
+  const files = reviewPaths(root, result.id)
+  const counts: Record<ResolveAction, number> = {
+    pull: 0,
+    push: 0,
+    prune: 0,
+    skip: 0,
+  }
+  for (const item of result.items) counts[item.action] += 1
+  const doc = await readJson<ReviewDoc>(files.doc)
+  // Without the doc the config flag is unknown, so the result's commands stand.
+  const commands =
+    doc?.kind === 'resolve'
+      ? await Promise.all(
+          resolveCommandGroups(result.items).map(async (group, index) => {
+            if (group.keys.length <= SHOWN) {
+              return formatResolveCommand(group, doc.config)
+            }
+            const path = files.keys(index + 1)
+            await writeFile(path, `${group.keys.join('\n')}\n`, 'utf8')
+            return formatResolveCommand(group, doc.config, cwdPath(io, path))
+          }),
+        )
+      : result.commands
+  const summary = {
+    id: result.id,
+    kind: result.kind,
+    status: result.status,
+    counts,
+    commands,
+  }
+  if (values.full) return { ...summary, itemsPath: null, items: result.items }
+  if (result.status !== 'approved') return { ...summary, itemsPath: null }
+  await writeJson(files.items, result.items)
+  return { ...summary, itemsPath: cwdPath(io, files.items) }
+}
+
+async function printResult(
+  io: CliIo,
+  values: CliValues,
+  root: string,
+  result: AnyReviewResult,
+) {
+  if ('kind' in result && result.kind === 'resolve') {
+    const summary = await resolveSummary(io, values, root, result)
+    io.stdout(`${JSON.stringify(summary, null, 2)}\n`)
+    return
+  }
+  if ('kind' in result && result.kind === 'plan') {
+    await printBounded(io, values, root, 'review-wait', (cap) => ({
+      ...result,
+      plans: result.plans.map((plan) => ({
+        ...plan,
+        left: cap(plan.left),
+        leftTotal: plan.left.length,
+      })),
+    }))
+    return
+  }
+  io.stdout(`${JSON.stringify(result, null, 2)}\n`)
+}
+
 async function runWait(io: CliIo, values: CliValues, id: string) {
   const timeout =
     values.timeout === undefined ? DEFAULT_WAIT_S : Number(values.timeout)
@@ -438,12 +517,13 @@ async function runWait(io: CliIo, values: CliValues, id: string) {
   }
   const config = values.config ?? (await findConfigFile(io.cwd))
   if (!config) throw new Error('No localness.config.json here or above.')
-  const files = reviewPaths((await loadConfig(config)).root, id)
+  const { root } = await loadConfig(config)
+  const files = reviewPaths(root, id)
   const until = Date.now() + timeout * 1000
   for (;;) {
-    const result = await readJson<ReviewResult>(files.result)
+    const result = await readJson<AnyReviewResult>(files.result)
     if (result) {
-      io.stdout(`${JSON.stringify(result, null, 2)}\n`)
+      await printResult(io, values, root, result)
       return 0
     }
     const info = await readJson<ReviewClaim>(files.claim)

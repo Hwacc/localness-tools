@@ -1,6 +1,8 @@
-import { join, relative, sep } from 'node:path'
+import { readFile } from 'node:fs/promises'
+import { join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
 import { createClient, type FetchLike } from '@localness/sdk'
+import { prepareStateDir, writeJson } from '@localness/sdk/review'
 import {
   findConfigFile,
   loadConfig,
@@ -141,7 +143,101 @@ export async function loadProject(io: CliIo, values: CliValues) {
   return { loaded, client }
 }
 
+/** A path relative to the working directory with `/` separators, for output. */
+export function cwdPath(io: CliIo, path: string) {
+  return relative(io.cwd, path).split(sep).join('/')
+}
+
 /** The config file used, relative to the working directory, for JSON output. */
 export function configField(io: CliIo, loaded: LoadedConfig) {
-  return relative(io.cwd, loaded.path).split(sep).join('/')
+  return cwdPath(io, loaded.path)
+}
+
+/** `*` matches any run of characters, `?` one; the whole key must match. */
+export function globToRegExp(glob: string) {
+  const source = glob
+    .split('')
+    .map((char) =>
+      char === '*'
+        ? '.*'
+        : char === '?'
+          ? '.'
+          : char.replace(/[.+^${}()|[\]\\]/g, '\\$&'),
+    )
+    .join('')
+  return new RegExp(`^${source}$`)
+}
+
+/** Key names, one per line or as a JSON array. */
+export async function readKeyFile(io: CliIo, path: string) {
+  const source = (await readFile(resolve(io.cwd, path), 'utf8')).trim()
+  const names: unknown = source.startsWith('[')
+    ? JSON.parse(source)
+    : source.split(/\r?\n/)
+  if (!Array.isArray(names) || names.some((name) => typeof name !== 'string')) {
+    throw new Error(`${path} must list key names.`)
+  }
+  return names.map((name: string) => name.trim()).filter(Boolean)
+}
+
+/** The keys `--keys` or `--keys-file` name; undefined when neither is given. */
+export async function requestedKeys(io: CliIo, values: CliValues) {
+  const file = values['keys-file']
+  if (file === undefined) return list(values.keys)
+  if (values.keys !== undefined) {
+    throw new Error('Pass --keys or --keys-file, not both.')
+  }
+  const keys = await readKeyFile(io, file)
+  if (keys.length === 0) throw new Error(`${file} lists no keys.`)
+  return keys
+}
+
+/** Writes `value` to `.localness/<sub>/<prefix>-<time>.json`, dropping files older than a day there. */
+export async function writeStateFile(
+  io: CliIo,
+  root: string,
+  sub: string,
+  prefix: string,
+  value: unknown,
+  now = new Date(),
+) {
+  const dir = await prepareStateDir(root, sub, now.getTime())
+  const path = join(
+    dir,
+    `${prefix}-${now.toISOString().replace(/[:.]/g, '-')}.json`,
+  )
+  await writeJson(path, value)
+  return cwdPath(io, path)
+}
+
+/** How many items an array that grows with the project shows in `--json` output. */
+export const SHOWN = 20
+
+/** Cuts an array of a JSON document; see `printBounded`. */
+export type Cap = <T>(items: readonly T[]) => T[]
+
+/**
+ * Prints the document `build` makes with every growing array passed through
+ * `cap`. Past `SHOWN` items an array is cut, and the whole document goes to
+ * `.localness/output/`, named by `fullPath`. `--full` prints it whole instead.
+ */
+export async function printBounded(
+  io: CliIo,
+  values: CliValues,
+  root: string,
+  command: string,
+  build: (cap: Cap) => object,
+) {
+  const print = (doc: object) => io.stdout(`${JSON.stringify(doc, null, 2)}\n`)
+  const full = { ...build((items) => [...items]), fullPath: null }
+  if (values.full) return print(full)
+  let capped = false
+  const doc = build((items) => {
+    if (items.length > SHOWN) capped = true
+    return items.slice(0, SHOWN)
+  })
+  const fullPath = capped
+    ? await writeStateFile(io, root, 'output', command, full)
+    : null
+  print({ ...doc, fullPath })
 }

@@ -59,14 +59,15 @@ Options:
   --config <path>      Config file (default: nearest localness.config.json)
   --keys <a,b>         Only these keys; for pull and push, take that side even
                        when both changed (local-only adopt: only these)
+  --keys-file <file>   --keys from a file: one key per line or a JSON array
   --except <a,b>       local-only adopt: every local key but these
   --groups <ids>       local-only adopt: only these groups (dir:prefix)
   --except-groups <ids>
                        local-only adopt: every group but these
-  --keys-file <file>   local-only adopt: --keys from a file (lines or JSON array)
   --except-file <file> local-only adopt: --except from a file
   --from-review <id>   local-only adopt: the selection of an approved adopt review
-  --full               local-only list: also print the keys
+  --full               --json: print every item, not the first 20 and a
+                       fullPath file (local-only list: also print the keys)
   --include-local-only diff --json: also list the local-only entries
   --locales <en,ja>    Only these project locales
   --prune              Also remove keys remote does not have (pull)
@@ -92,11 +93,14 @@ Options:
   --none               No release for new keys (releases use); local-only adopt:
                        adopt without freezing any key
   --use                Also use the release created (releases create)
-  --match <glob>       Keys to label, e.g. "checkout.*" (releases add/remove)
+  --match <glob>       Keys to label, e.g. "checkout.*" (releases add/remove);
+                       diff, pull, push: only keys that match
   --timeout <seconds>  How long review wait waits (default 90)
   --kind <kind>        review start: extract (default, needs a file), resolve
                        (no file; the CLI reads the diff), plan (plan ids) or
                        adopt (local keys to keep local-only)
+                       diff, pull, push: only these kinds (a,b); pull and push
+                       take them the way --keys does
   --open <where>       Where review start shows the page: auto (default),
                        browser or editor
   -y, --yes            Skip the confirmation of --match; write local-only adopt
