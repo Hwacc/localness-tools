@@ -170,7 +170,10 @@ class RemoteTreeProvider implements vscode.TreeDataProvider<Node> {
       item.iconPath = new vscode.ThemeIcon(
         STATE_ICONS[stateFor(state, data.displayLocale)],
       )
-      item.tooltip = hoverMarkdown(hoverInfoFor(this.controller, data, state))
+      // Left unset until cached, so VS Code asks resolveTreeItem, which fetches it.
+      if (this.controller.coverage.peek(key)) {
+        item.tooltip = hoverMarkdown(hoverInfoFor(this.controller, data, state))
+      }
     }
     return item
   }
@@ -190,11 +193,9 @@ class RemoteTreeProvider implements vscode.TreeDataProvider<Node> {
         COVERAGE_TIMEOUT_MS,
         abort.signal,
       )
-      if (coverage) {
-        item.tooltip = hoverMarkdown(
-          hoverInfoFor(this.controller, data, node.state, coverage),
-        )
-      }
+      item.tooltip = hoverMarkdown(
+        hoverInfoFor(this.controller, data, node.state, coverage),
+      )
     } finally {
       cancelled.dispose()
     }
