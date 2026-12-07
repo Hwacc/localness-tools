@@ -64,6 +64,10 @@ type Node =
 const pullable = (entry: DiffEntry) =>
   entry.platform !== null || entry.kind === 'platform-deleted'
 
+/** What pulling a single key from the Remote view takes, as `pull --keys` does. */
+const keyPullable = (entry: DiffEntry) =>
+  pullable(entry) && FORCED_PULL_KINDS.includes(entry.kind)
+
 const pushable = (entry: DiffEntry) =>
   entry.local !== null && FORCED_PUSH_KINDS.includes(entry.kind)
 
@@ -259,6 +263,13 @@ export function registerSyncView(
       new Set(
         comparison?.entries
           .filter((entry) => entry.kind === 'local-only')
+          .map((entry) => entry.key),
+      ),
+    )
+    changes.setPullable(
+      new Set(
+        (comparison?.entries ?? [])
+          .filter(keyPullable)
           .map((entry) => entry.key),
       ),
     )
@@ -594,6 +605,17 @@ export function registerSyncView(
     ),
     vscode.commands.registerCommand('localness.sync.push', (node?: Node) =>
       push(nodeEntries(node, PUSH_KINDS, pushable)),
+    ),
+    vscode.commands.registerCommand(
+      'localness.sync.pullKey',
+      (arg: string | { key: string }) => {
+        const key = typeof arg === 'string' ? arg : arg.key
+        return pull(
+          (provider.comparison?.entries ?? []).filter(
+            (entry) => entry.key === key && keyPullable(entry),
+          ),
+        )
+      },
     ),
     vscode.commands.registerCommand(
       'localness.sync.pushKey',

@@ -357,7 +357,7 @@ function showMenu(
   pick.show()
 }
 
-/** A key name, from a hover link (`{ key }`) or a Keys view node (`{ state }`). */
+/** A key name, from a hover link (`{ key }`) or a Remote view node (`{ state }`). */
 type KeyArg = string | { key?: unknown; state?: { key?: unknown } }
 
 function keyOf(arg: KeyArg | undefined) {

@@ -22,6 +22,9 @@ export class LocalChanges implements vscode.Disposable {
   /** Those of them the project keeps out of pushes. */
   keptLocal: ReadonlySet<string> = new Set()
 
+  /** Remote keys the Local Files view can pull into the locale files. */
+  pullable: ReadonlySet<string> = new Set()
+
   /** Locale-file keys whose texts differ between directories. */
   duplicates: readonly DuplicateMark[] = []
 
@@ -43,6 +46,16 @@ export class LocalChanges implements vscode.Disposable {
     this.pushable = pushable
     this.localOnly = localOnly
     this.keptLocal = keptLocal
+    this.#emitter.fire()
+  }
+
+  setPullable(keys: ReadonlySet<string>) {
+    if (
+      keys.size === this.pullable.size &&
+      [...keys].every((key) => this.pullable.has(key))
+    )
+      return
+    this.pullable = keys
     this.#emitter.fire()
   }
 

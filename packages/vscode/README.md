@@ -5,11 +5,12 @@ Shows Localness translation keys where you use them, edits their translations an
 ## Features
 
 - **Hover**: source and display-locale text with state badges (`Published`, `Edited`, `Outdated`, `Not published`), plus copy, open in Localness and edit.
+- **Translations in the hover**: a compact list of the key's other project locales with a coloured dot and the text: green `Published`, blue `Draft` (new or changed text, not published yet), orange `Outdated` (written against an older source text), hollow ring `Missing`. Ten locales are listed, then a link to the key in Localness. These states are fetched for the hovered key on demand and cached, so the very first hover of a key may omit the list when the server is slow; hover again to see it. The Remote view tooltips show it too.
 - **Inline hints**: show the translation after the key or in place of it (`Localness: Switch inline hint mode`). Known keys are underlined.
 - **Diagnostics**: warns on keys missing from remote. Keys only in the locale files count as known and can be pushed from the hover.
 - **Edit translations**: saved as drafts; publish them in Localness. Concurrent edits are never overwritten.
 - **Extract hardcoded text**: turn a selected string into a key, reusing a key with the same text or naming a new one (checked against the key convention, with optional AI suggestions). The code is rewritten per `extractTemplates`.
-- **Keys view**: keys by namespace with state icons; find usages, open the locale file, edit, copy, or push local-only keys. Filter by release.
+- **Remote view**: how far the remote project is translated in the display locale, and what needs attention (see [Remote view](#remote-view)).
 - **Local Files view**: differences between the locale files and remote, with compare, pull and push. Extracted and edited keys are also written to the locale files, following `content` in `localness.config.json`.
 - **Releases**: pick the release new keys are labelled with, and edit the labels of existing keys.
 - **Search** (`Localness: Search keys`): by key name or source text.
@@ -46,7 +47,7 @@ Sign in writes the base URL and project to `localness.config.json` in the worksp
 }
 ```
 
-The extension uses the nearest `localness.config.json` at or above the active file, else the one at or above the first workspace folder, so each package of a monorepo can point at its own project. Focusing something that is not a workspace file, or a file with no config above it, keeps the current config. The status bar tooltip shows which config is active; with several, the Keys and Local Files views show its folder and `Localness: Switch config` picks another. Diagnostics only cover files under the active config's folder.
+The extension uses the nearest `localness.config.json` at or above the active file, else the one at or above the first workspace folder, so each package of a monorepo can point at its own project. Focusing something that is not a workspace file, or a file with no config above it, keeps the current config. The status bar tooltip shows which config is active; with several, the Remote and Local Files views show its folder and `Localness: Switch config` picks another. Diagnostics only cover files under the active config's folder.
 
 ## Project configuration (`localness.config.json`)
 
@@ -101,9 +102,26 @@ Custom pattern example in `localness.config.json` (a `tr("key")` helper):
 { "keyPatterns": ["\\btr\\(\"([^\"\\n]+)\"\\)"] }
 ```
 
+## Remote view
+
+Remote shows the keys of the remote project grouped by their state in the display locale (`Localness: Switch display locale`), actionable groups first; empty groups are left out:
+
+- **Not published**: no published text yet.
+- **Outdated**: the source text changed after this translation was made.
+- **Edited**: published text with unpublished edits.
+- **Published**: nothing to do; collapsed by default.
+
+The view description reads `<locale> · <n>% up to date`, where n is the share of keys whose published text is current (`Published` and `Edited`; `Outdated` keys are published but written against an older source text), rounded down. **Filter keys by release** narrows the view and the percentage to one release or to keys with no release, and the description then adds it.
+
+A group with more than 50 keys is split by namespace. No node lists more than 200 children; **Show N more…** reveals the next 200.
+
+Each key offers find usages, edit translation, open in Localness, copy key, open the local file and edit releases. **Pull to locale files** appears when the Local Files view has a remote text to pull for that key. The title bar has search, display locale, release filter, refresh and **Open project in Localness**. Publishing stays in Localness.
+
+Keys only in the locale files, and keys kept local only, are not listed here: see the Local Files view.
+
 ## Namespaces
 
-The Keys view groups keys by the namespaces the project declares (from `/api/v1/meta`). Names are relative to the project's key prefix: a key belongs to the namespace that what follows its prefix starts with, followed by one of `_ . - : /` (a key without the prefix is matched whole). Without declared namespaces keys group by their first segment after the prefix.
+The Remote view groups large lists of keys by the namespaces the project declares (from `/api/v1/meta`). Names are relative to the project's key prefix: a key belongs to the namespace that what follows its prefix starts with, followed by one of `_ . - : /` (a key without the prefix is matched whole). Without declared namespaces keys group by their first segment after the prefix.
 
 ## Development
 

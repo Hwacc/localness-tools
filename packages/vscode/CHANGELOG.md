@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The **Keys** view is now **Remote**: the remote keys grouped by their display-locale state (Not published, Outdated, Edited, Published), with the share of keys whose published text is up to date and the active release filter in the view description.
+- Keys only in the locale files, and keys kept local only, moved out of that view; they stay in Local Files, hovers, hints and diagnostics.
+- New **Pull to locale files** action on a key whose remote text differs from the locale files, and **Open project in Localness** in the view's title bar.
+- Large groups split by namespace above 50 keys and show 200 children at a time, with **Show N more…**.
+- The key hover and the Remote tooltip get a **Translations** section: the key's other project locales as Published, Draft, Outdated or Missing, fetched for the hovered key on demand and cached.
+
 ## 0.3.3
 
 - Keys kept local only show their locale-file text on hover again, and no longer get "Key not found on remote".
