@@ -357,12 +357,18 @@ function showMenu(
   pick.show()
 }
 
-/** A key name, from a hover link (`{ key }`) or a Remote view node (`{ state }`). */
-type KeyArg = string | { key?: unknown; state?: { key?: unknown } }
+/** A key name, from a hover link (`{ key, locale? }`) or a Remote view node (`{ state }`). */
+type KeyArg =
+  string | { key?: unknown; locale?: unknown; state?: { key?: unknown } }
 
 function keyOf(arg: KeyArg | undefined) {
   const key = typeof arg === 'string' ? arg : (arg?.key ?? arg?.state?.key)
   return typeof key === 'string' ? key : undefined
+}
+
+function localeOf(arg: KeyArg | undefined) {
+  const locale = typeof arg === 'string' ? undefined : arg?.locale
+  return typeof locale === 'string' ? locale : undefined
 }
 
 export function registerCommands(
@@ -389,7 +395,7 @@ export function registerCommands(
     }),
     register('localness.openLocalFile', (arg?: KeyArg) => {
       const key = keyOf(arg)
-      if (key) return openKeyInLocaleFile(controller, key)
+      if (key) return openKeyInLocaleFile(controller, key, localeOf(arg))
     }),
     register('localness.signIn', () => signIn(controller, secrets)),
     register('localness.signOut', async () => {

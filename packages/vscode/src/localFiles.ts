@@ -12,7 +12,7 @@ import {
 } from '@localness/sdk/sync'
 import type { DataController } from './controller'
 import { describeError } from './core/errors'
-import { findKey } from './core/localeFile'
+import { chooseLocaleFile, findKey } from './core/localeFile'
 import { keysToPlace, placeIn } from './core/placement'
 
 export async function showKeyInFile(path: string, key: string) {
@@ -25,47 +25,50 @@ export async function showKeyInFile(path: string, key: string) {
   })
 }
 
-/** Opens the display locale's file at `key`, or the source locale's when the key is missing there; asks when several files have it. */
+/** Opens the display locale's file at `key`, or the source locale's when the key is missing there; asks when several files have it. With `locale`, only that locale's files count. */
 export async function openKeyInLocaleFile(
   controller: DataController,
   key: string,
+  locale?: string,
 ) {
   const { config: loaded, data } = controller
   if (!loaded?.config.files || !data) return
   try {
-    const locales = [...new Set([data.displayLocale, data.sourceLocale])]
-    const files = (await readLocalFiles(loaded, locales)).files.filter(
+    const locales = locale
+      ? [locale]
+      : [...new Set([data.displayLocale, data.sourceLocale])]
+    // With a locale, the source and display files only hint the key's directory.
+    const read = [
+      ...new Set([...locales, data.displayLocale, data.sourceLocale]),
+    ]
+    const files = (await readLocalFiles(loaded, read)).files.filter(
       (file) => file.source !== null,
     )
-    for (const locale of locales) {
-      const holding = files.filter(
-        (file) => file.locale === locale && key in file.content.entries,
-      )
-      if (holding.length === 0) continue
-      const file =
-        holding.length === 1
-          ? holding[0]
-          : (
-              await vscode.window.showQuickPick(
-                holding.map((one) => ({
-                  label: one.relativePath,
-                  description: one.locale,
-                  file: one,
-                })),
-                { placeHolder: `${key} is in several files` },
-              )
-            )?.file
-      if (file) await showKeyInFile(file.path, key)
-      return
-    }
-    const [file] = files
-    if (!file) {
+    const choice = chooseLocaleFile(files, key, locales, !locale)
+    if (choice.kind === 'none') {
       void vscode.window.showWarningMessage(
         `Localness: no locale file for ${locales.join(' or ')} yet.`,
       )
       return
     }
-    await showKeyInFile(file.path, key)
+    if (choice.kind === 'open') {
+      await showKeyInFile(choice.file.path, key)
+      if (locale && choice.missing) {
+        void vscode.window.showInformationMessage(
+          `Localness: ${key} is not in the ${locale} file yet.`,
+        )
+      }
+      return
+    }
+    const picked = await vscode.window.showQuickPick(
+      choice.files.map((one) => ({
+        label: one.relativePath,
+        description: one.locale,
+        file: one,
+      })),
+      { placeHolder: `${key} is in several files` },
+    )
+    if (picked) await showKeyInFile(picked.file.path, key)
   } catch (error) {
     void vscode.window.showErrorMessage(
       `Localness: could not open the locale file: ${error instanceof Error ? error.message : String(error)}`,

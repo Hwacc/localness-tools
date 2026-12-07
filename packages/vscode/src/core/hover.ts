@@ -1,10 +1,6 @@
 import type { DeliveryKeyState, DeliveryLocaleStateName } from '@localness/sdk'
 import { localeName } from './locales'
-import {
-  COVERAGE_LABELS,
-  type CoverageState,
-  type Translations,
-} from './coverage'
+import { COVERAGE_LABELS, type RowState, type Translations } from './coverage'
 import { childKeys, publishedBehind, stateFor, textFor, truncate } from './keys'
 
 export interface HoverContext {
@@ -41,6 +37,8 @@ export interface HoverInfo {
 /** Links the editor adds; plain Markdown so the renderer stays testable. */
 export interface HoverLinks {
   edit?: (locale: string) => string
+  /** Action at the end of each Translations row. */
+  row?: (locale: string) => string
   /** Icon buttons after the key name. */
   title?: readonly string[]
   footer?: readonly string[]
@@ -95,12 +93,28 @@ export function escapeMarkdown(text: string): string {
   return text.replace(/[\\`*_{}[\]()#+\-.!|<>~&]/g, '\\$&')
 }
 
+export type BadgeTone = 'green' | 'blue' | 'orange' | 'grey' | 'muted'
+
+// VS Code's hover sanitizer keeps only color, background-color, display and
+// border-radius on a span, in this order, so padding comes from &nbsp;.
+const BADGE_STYLES: Record<BadgeTone, string> = {
+  green: 'color:#ffffff;background-color:#1f883d;border-radius:4px;',
+  blue: 'color:#ffffff;background-color:#0969da;border-radius:4px;',
+  orange: 'color:#ffffff;background-color:#9a6700;border-radius:4px;',
+  grey: 'color:#ffffff;background-color:#6e7781;border-radius:4px;',
+  muted: 'color:var(--vscode-descriptionForeground);',
+}
+
+export function badge(label: string, tone: BadgeTone): string {
+  return `<span style="${BADGE_STYLES[tone]}">&nbsp;${escapeMarkdown(label)}&nbsp;</span>`
+}
+
 const STATE_BADGES: Record<HoverLocale['state'], string> = {
-  local: '$(cloud-upload) Not pushed',
-  published: '$(pass) Published',
-  draft: '$(edit) Edited',
-  outdated: '$(warning) Outdated',
-  unpublished: '$(circle-large-outline) Not published',
+  local: badge('Not pushed', 'grey'),
+  published: badge('Published', 'green'),
+  draft: badge('Edited', 'blue'),
+  outdated: badge('Outdated', 'orange'),
+  unpublished: badge('Not published', 'muted'),
 }
 
 function quote(text: string | undefined) {
@@ -125,28 +139,39 @@ function localeSection(entry: HoverLocale, edit?: (locale: string) => string) {
 
 const TRANSLATION_TEXT_MAX = 40
 
-// Only `color` survives VS Code's hover sanitizer on a span.
-const COVERAGE_DOTS: Record<CoverageState, string> = {
-  published: '<span style="color:#3fb950;">$(circle-filled)</span>',
-  draft: '<span style="color:#58a6ff;">$(circle-filled)</span>',
-  outdated: '<span style="color:#d29922;">$(circle-filled)</span>',
-  missing: '$(circle-large-outline)',
+const ROW_BADGES: Record<RowState, string> = {
+  published: badge(COVERAGE_LABELS.published, 'green'),
+  draft: badge(COVERAGE_LABELS.draft, 'blue'),
+  outdated: badge(COVERAGE_LABELS.outdated, 'orange'),
+  missing: badge(COVERAGE_LABELS.missing, 'muted'),
+  'in-file': badge(COVERAGE_LABELS['in-file'], 'grey'),
+  empty: badge(COVERAGE_LABELS.empty, 'orange'),
 }
 
-function translationsSection(translations: Translations, url?: string) {
+function translationsSection(
+  translations: Translations,
+  url?: string,
+  row?: (locale: string) => string,
+) {
   const lines = translations.entries.map((entry) => {
     const text =
       entry.text === undefined
         ? '—'
-        : escapeMarkdown(truncate(entry.text, TRANSLATION_TEXT_MAX))
+        : entry.text === ''
+          ? '""'
+          : escapeMarkdown(truncate(entry.text, TRANSLATION_TEXT_MAX))
     const code = `**${escapeMarkdown(entry.locale.toUpperCase())}**`
-    return `${code} ${COVERAGE_DOTS[entry.state]} ${COVERAGE_LABELS[entry.state]}&nbsp;&nbsp;${text}`
+    const action = row ? `&nbsp;&nbsp;${row(entry.locale)}` : ''
+    return `${code} ${ROW_BADGES[entry.state]}&nbsp;&nbsp;${text}${action}`
   })
   if (translations.more > 0) {
     const more = `… ${translations.more} more`
     lines.push(url ? `[${more}](${url} "Open in Localness")` : more)
   }
-  return `**Translations**\n\n${lines.join('  \n')}`
+  const heading = translations.files
+    ? 'Translations (locale files)'
+    : 'Translations'
+  return `**${heading}**\n\n${lines.join('  \n')}`
 }
 
 export function renderHoverMarkdown(
@@ -178,7 +203,7 @@ export function renderHoverMarkdown(
     head,
     ...info.locales.map((entry) => localeSection(entry, links.edit)),
     ...(info.translations
-      ? [translationsSection(info.translations, info.url)]
+      ? [translationsSection(info.translations, info.url, links.row)]
       : []),
     ...(links.footer?.length ? [links.footer.join(' · ')] : []),
   ].join('\n\n---\n\n')

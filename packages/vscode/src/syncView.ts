@@ -265,6 +265,7 @@ export function registerSyncView(
           .filter((entry) => entry.kind === 'local-only')
           .map((entry) => entry.key),
       ),
+      comparison?.locales ?? [],
     )
     changes.setPullable(
       new Set(
