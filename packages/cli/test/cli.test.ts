@@ -715,6 +715,44 @@ describe('commands', () => {
       })
     })
 
+    it('review start --kind adopt says whether the project already chose', async () => {
+      await put('localness.config.json', JSON.stringify(files))
+      await put('locales/en.json', '{ "home": "Home", "legacy_a": "A" }')
+      const remote = project({ home: { en: 'Home' } })
+      remote.server.localOnly = adopted(['legacy_a'])
+      expect(
+        await cli(['review', 'start', '--kind', 'adopt'], remote.fetch),
+      ).toBe(0)
+      expect(out.join('')).toMatch(
+        /chose its local-only keys .* keeps 1 key local only/,
+      )
+      expect(out.join('')).not.toMatch(/--none/)
+      out.length = 0
+      expect(
+        await cli(
+          ['review', 'start', '--kind', 'adopt', '--json'],
+          remote.fetch,
+        ),
+      ).toBe(0)
+      expect(JSON.parse(out.join(''))).toEqual({
+        id: null,
+        rows: 0,
+        openedIn: null,
+        adopted: true,
+        localOnly: 1,
+      })
+
+      remote.server.localOnly = { adoptedAt: null, keys: [] }
+      await put('locales/en.json', '{ "home": "Home" }')
+      out.length = 0
+      expect(
+        await cli(['review', 'start', '--kind', 'adopt'], remote.fetch),
+      ).toBe(0)
+      expect(out.join('')).toMatch(
+        /adopt --none --yes" marks the project adopted/,
+      )
+    })
+
     it('adopt previews, then writes the chosen keys with --yes', async () => {
       const remote = await legacy()
       out.length = 0

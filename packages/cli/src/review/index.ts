@@ -271,12 +271,18 @@ async function runAdoptStart(io: CliIo, values: CliValues) {
   }
   const { groups, keys } = adoptCandidates(comparison.entries)
   if (keys.length === 0) {
-    const empty = { id: null, rows: 0, openedIn: null }
-    io.stdout(
-      values.json
-        ? `${JSON.stringify(empty)}\n`
-        : 'No local key needs a choice; "localness local-only adopt --none --yes" marks the project adopted.\n',
-    )
+    const { adoptedAt, keys: kept } = comparison.localOnly
+    if (values.json) {
+      io.stdout(
+        `${JSON.stringify({ id: null, rows: 0, openedIn: null, adopted: adoptedAt !== null, localOnly: kept.length })}\n`,
+      )
+    } else {
+      io.stdout(
+        adoptedAt === null
+          ? 'No local key needs a choice; "localness local-only adopt --none --yes" marks the project adopted.\n'
+          : `No local key needs a choice: the project chose its local-only keys on ${adoptedAt} and keeps ${plural(kept.length, 'key')} local only.\n`,
+      )
+    }
     return 0
   }
   const now = Date.now()
