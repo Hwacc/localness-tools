@@ -9,7 +9,7 @@ import {
   describeRemote,
   groupByState,
   pageOf,
-  publishedPercent,
+  upToDatePercent,
   splitLargeGroup,
 } from './core/remote'
 import { projectUrl } from './core/urls'
@@ -234,7 +234,7 @@ export function registerRemoteView(
         data &&
           describeRemote({
             locale: data.displayLocale,
-            percent: publishedPercent(keys, data.displayLocale),
+            percent: upToDatePercent(keys, data.displayLocale),
             filter: provider.filter,
             releaseNames: data.releaseNames,
           }),

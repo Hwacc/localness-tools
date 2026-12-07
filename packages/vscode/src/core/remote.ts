@@ -55,8 +55,8 @@ export function splitLargeGroup<T extends { key: string }>(
   }))
 }
 
-/** Keys with a published text, as whole percent; undefined without keys. */
-export function publishedPercent(
+/** Keys whose published text is current (Published or Edited), as whole percent; undefined without keys. */
+export function upToDatePercent(
   keys: readonly DeliveryKeyState[],
   locale: string,
 ): number | undefined {
@@ -96,7 +96,7 @@ export function describeRemote(input: {
         : `release ${input.releaseNames.get(filter) ?? filter}`
   return [
     input.locale,
-    input.percent === undefined ? undefined : `${input.percent}% published`,
+    input.percent === undefined ? undefined : `${input.percent}% up to date`,
     release,
   ]
     .filter(Boolean)

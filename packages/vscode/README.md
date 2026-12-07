@@ -110,7 +110,7 @@ Remote shows the keys of the remote project grouped by their state in the displa
 - **Edited**: published text with unpublished edits.
 - **Published**: nothing to do; collapsed by default.
 
-The view description reads `<locale> · <n>% published`, where n is the share of keys with a published text (`Published` and `Edited`), rounded down. **Filter keys by release** narrows the view and the percentage to one release or to keys with no release, and the description then adds it.
+The view description reads `<locale> · <n>% up to date`, where n is the share of keys whose published text is current (`Published` and `Edited`; `Outdated` keys are published but written against an older source text), rounded down. **Filter keys by release** narrows the view and the percentage to one release or to keys with no release, and the description then adds it.
 
 A group with more than 50 keys is split by namespace. No node lists more than 200 children; **Show N more…** reveals the next 200.
 

@@ -5,7 +5,7 @@ import {
   describeRemote,
   groupByState,
   pageOf,
-  publishedPercent,
+  upToDatePercent,
   splitLargeGroup,
 } from '../src/core/remote'
 import { filterByRelease } from '../src/core/releases'
@@ -88,7 +88,7 @@ describe('pageOf', () => {
   })
 })
 
-describe('publishedPercent', () => {
+describe('upToDatePercent', () => {
   const keys = [
     key(1, 'a', 'published', [1]),
     key(2, 'b', 'draft', [1]),
@@ -99,14 +99,14 @@ describe('publishedPercent', () => {
   ]
 
   it('counts published and edited keys, rounded down', () => {
-    expect(publishedPercent(keys, 'ja')).toBe(33)
+    expect(upToDatePercent(keys, 'ja')).toBe(33)
   })
 
   it('follows the release filter, including no release', () => {
-    expect(publishedPercent(filterByRelease(keys, 1), 'ja')).toBe(66)
-    expect(publishedPercent(filterByRelease(keys, 2), 'ja')).toBe(0)
-    expect(publishedPercent(filterByRelease(keys, 'unassigned'), 'ja')).toBe(0)
-    expect(publishedPercent(filterByRelease(keys, 99), 'ja')).toBeUndefined()
+    expect(upToDatePercent(filterByRelease(keys, 1), 'ja')).toBe(66)
+    expect(upToDatePercent(filterByRelease(keys, 2), 'ja')).toBe(0)
+    expect(upToDatePercent(filterByRelease(keys, 'unassigned'), 'ja')).toBe(0)
+    expect(upToDatePercent(filterByRelease(keys, 99), 'ja')).toBeUndefined()
   })
 })
 
@@ -116,13 +116,13 @@ describe('describeRemote', () => {
   it('adds the release only while a filter is active', () => {
     const base = { locale: 'ja', percent: 92, releaseNames }
     expect(describeRemote({ ...base, filter: undefined })).toBe(
-      'ja · 92% published',
+      'ja · 92% up to date',
     )
     expect(describeRemote({ ...base, filter: 1 })).toBe(
-      'ja · 92% published · release play-1',
+      'ja · 92% up to date · release play-1',
     )
     expect(describeRemote({ ...base, filter: 'unassigned' })).toBe(
-      'ja · 92% published · no release',
+      'ja · 92% up to date · no release',
     )
   })
 })
