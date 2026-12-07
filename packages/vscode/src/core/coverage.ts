@@ -2,16 +2,20 @@ import type { DeliveryKeyState } from '@localness/sdk'
 
 export type CoverageState = 'published' | 'draft' | 'outdated' | 'missing'
 
-export const COVERAGE_LABELS: Record<CoverageState, string> = {
+/** A locale-file text is present, for keys the platform does not have. */
+export type RowState = CoverageState | 'in-file'
+
+export const COVERAGE_LABELS: Record<RowState, string> = {
   published: 'Published',
   draft: 'Draft',
   outdated: 'Outdated',
   missing: 'Missing',
+  'in-file': 'In file',
 }
 
 export interface CoverageEntry {
   locale: string
-  state: CoverageState
+  state: RowState
   text: string | undefined
 }
 
@@ -21,6 +25,8 @@ export interface Translations {
   entries: CoverageEntry[]
   /** Locales past the limit, not listed. */
   more: number
+  /** Built from the locale files, not from the platform. */
+  files?: boolean
 }
 
 /** Mirrors the web app's `localeCoverageState`, from the delivery fields. */
@@ -53,6 +59,28 @@ export function buildTranslations(
       }
     }),
     more: Math.max(0, others.length - limit),
+  }
+}
+
+/** For a key only the locale files have; `compared` are the locales they cover. */
+export function buildLocalTranslations(
+  texts: Readonly<Record<string, string>>,
+  locales: readonly string[],
+  compared: readonly string[],
+  exclude: readonly string[],
+  limit = COVERAGE_LIST_LIMIT,
+): Translations | undefined {
+  const others = locales.filter(
+    (locale) => compared.includes(locale) && !exclude.includes(locale),
+  )
+  if (others.length === 0) return undefined
+  return {
+    entries: others.slice(0, limit).map((locale) => {
+      const text = texts[locale] || undefined
+      return { locale, state: text ? 'in-file' : 'missing', text }
+    }),
+    more: Math.max(0, others.length - limit),
+    files: true,
   }
 }
 

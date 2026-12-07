@@ -21,6 +21,8 @@ export class LocalChanges implements vscode.Disposable {
   localOnly: ReadonlyMap<string, Readonly<Record<string, string>>> = new Map()
   /** Those of them the project keeps out of pushes. */
   keptLocal: ReadonlySet<string> = new Set()
+  /** The locales the comparison covers. */
+  comparedLocales: readonly string[] = []
 
   /** Remote keys the Local Files view can pull into the locale files. */
   pullable: ReadonlySet<string> = new Set()
@@ -33,11 +35,16 @@ export class LocalChanges implements vscode.Disposable {
     pushable: number,
     localOnly: ReadonlyMap<string, Readonly<Record<string, string>>>,
     keptLocal: ReadonlySet<string>,
+    comparedLocales: readonly string[] = [],
   ) {
     if (
       count === this.count &&
       pushable === this.pushable &&
       sameTexts(localOnly, this.localOnly) &&
+      comparedLocales.length === this.comparedLocales.length &&
+      comparedLocales.every(
+        (locale, i) => locale === this.comparedLocales[i],
+      ) &&
       keptLocal.size === this.keptLocal.size &&
       [...keptLocal].every((key) => this.keptLocal.has(key))
     )
@@ -46,6 +53,7 @@ export class LocalChanges implements vscode.Disposable {
     this.pushable = pushable
     this.localOnly = localOnly
     this.keptLocal = keptLocal
+    this.comparedLocales = comparedLocales
     this.#emitter.fire()
   }
 

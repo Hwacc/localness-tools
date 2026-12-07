@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Keys that exist only in the locale files, including keys kept local only, now show a **Translations (locale files)** list in the hover: `In file` or `Missing` for each locale the Local Files comparison covers, read from the files with no request.
+
 ## 0.4.0
 
 - The **Keys** view is now **Remote**: the remote keys grouped by their display-locale state (Not published, Outdated, Edited, Published), with the share of keys whose published text is up to date and the active release filter in the view description.

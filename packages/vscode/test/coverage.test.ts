@@ -2,6 +2,7 @@ import type { DeliveryKeyState } from '@localness/sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CoverageCache,
+  buildLocalTranslations,
   buildTranslations,
   coverageState,
 } from '../src/core/coverage'
@@ -91,6 +92,57 @@ describe('translations section', () => {
   it('is absent without other locales', () => {
     expect(buildTranslations(state, ['en', 'ja'], ['en', 'ja'])).toBeUndefined()
     expect(render(undefined)).not.toContain('Translations')
+  })
+})
+
+describe('local translations section', () => {
+  const render = (translations: HoverInfo['translations']) =>
+    renderHoverMarkdown({
+      key: 'app.new',
+      locales: [],
+      draft: false,
+      releases: [],
+      translations,
+    })
+
+  it('marks In file and Missing, empty text counting as missing', () => {
+    const markdown = render(
+      buildLocalTranslations(
+        { en: 'New', ja: 'こんにちは', fr: '', de: 'Hallo *x*' },
+        ['en', 'de', 'ja', 'fr', 'zh'],
+        ['en', 'de', 'ja', 'fr', 'zh'],
+        ['en'],
+      ),
+    )
+    expect(markdown).toContain('**Translations (locale files)**')
+    expect(markdown).toContain(
+      '**JA** <span style="color:#8b949e;">$(circle-filled)</span> In file&nbsp;&nbsp;こんにちは',
+    )
+    expect(markdown).toContain('Hallo \\*x\\*')
+    expect(markdown).toContain(
+      '**FR** $(circle-large-outline) Missing&nbsp;&nbsp;—',
+    )
+    expect(markdown).toContain('**ZH** $(circle-large-outline) Missing')
+    expect(markdown.indexOf('**DE**')).toBeLessThan(markdown.indexOf('**JA**'))
+  })
+
+  it('covers only compared locales, without source and display', () => {
+    const translations = buildLocalTranslations(
+      { en: 'a', ja: 'b' },
+      ['en', 'ja', 'fr', 'de'],
+      ['en', 'ja', 'de'],
+      ['en', 'ja'],
+    )
+    expect(translations?.entries.map((item) => item.locale)).toEqual(['de'])
+    expect(buildLocalTranslations({}, ['en'], ['en'], ['en'])).toBeUndefined()
+    expect(buildLocalTranslations({}, ['en', 'fr'], [], ['en'])).toBeUndefined()
+  })
+
+  it('folds past ten locales into plain text', () => {
+    const codes = Array.from({ length: 13 }, (_, i) => `l${i}`)
+    const markdown = render(buildLocalTranslations({}, codes, codes, []))
+    expect(markdown).toContain('… 3 more')
+    expect(markdown).not.toContain('[… 3 more]')
   })
 })
 

@@ -1,7 +1,7 @@
 import * as vscode from 'vscode'
 import type { DataController } from './controller'
 import type { ProjectData } from './core/data'
-import { buildTranslations } from './core/coverage'
+import { buildLocalTranslations, buildTranslations } from './core/coverage'
 import {
   buildHoverInfo,
   buildLocalHoverInfo,
@@ -131,17 +131,19 @@ export function registerHover(
       if (!state) {
         const local = changes.localOnly.get(hit.key)
         if (local) {
-          return new vscode.Hover(
-            hoverMarkdown(
-              buildLocalHoverInfo(
-                hit.key,
-                local,
-                data,
-                changes.keptLocal.has(hit.key),
-              ),
-            ),
-            hit.range,
+          const info = buildLocalHoverInfo(
+            hit.key,
+            local,
+            data,
+            changes.keptLocal.has(hit.key),
           )
+          info.translations = buildLocalTranslations(
+            local,
+            data.locales,
+            changes.comparedLocales,
+            [data.sourceLocale, data.displayLocale],
+          )
+          return new vscode.Hover(hoverMarkdown(info), hit.range)
         }
         const prefix = buildPrefixHoverInfo(
           hit.key,

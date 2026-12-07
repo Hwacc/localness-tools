@@ -1,10 +1,6 @@
 import type { DeliveryKeyState, DeliveryLocaleStateName } from '@localness/sdk'
 import { localeName } from './locales'
-import {
-  COVERAGE_LABELS,
-  type CoverageState,
-  type Translations,
-} from './coverage'
+import { COVERAGE_LABELS, type RowState, type Translations } from './coverage'
 import { childKeys, publishedBehind, stateFor, textFor, truncate } from './keys'
 
 export interface HoverContext {
@@ -126,11 +122,12 @@ function localeSection(entry: HoverLocale, edit?: (locale: string) => string) {
 const TRANSLATION_TEXT_MAX = 40
 
 // Only `color` survives VS Code's hover sanitizer on a span.
-const COVERAGE_DOTS: Record<CoverageState, string> = {
+const COVERAGE_DOTS: Record<RowState, string> = {
   published: '<span style="color:#3fb950;">$(circle-filled)</span>',
   draft: '<span style="color:#58a6ff;">$(circle-filled)</span>',
   outdated: '<span style="color:#d29922;">$(circle-filled)</span>',
   missing: '$(circle-large-outline)',
+  'in-file': '<span style="color:#8b949e;">$(circle-filled)</span>',
 }
 
 function translationsSection(translations: Translations, url?: string) {
@@ -146,7 +143,10 @@ function translationsSection(translations: Translations, url?: string) {
     const more = `… ${translations.more} more`
     lines.push(url ? `[${more}](${url} "Open in Localness")` : more)
   }
-  return `**Translations**\n\n${lines.join('  \n')}`
+  const heading = translations.files
+    ? 'Translations (locale files)'
+    : 'Translations'
+  return `**${heading}**\n\n${lines.join('  \n')}`
 }
 
 export function renderHoverMarkdown(
