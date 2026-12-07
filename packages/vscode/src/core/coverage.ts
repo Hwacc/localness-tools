@@ -2,8 +2,8 @@ import type { DeliveryKeyState } from '@localness/sdk'
 
 export type CoverageState = 'published' | 'draft' | 'outdated' | 'missing'
 
-/** A locale-file text is present, for keys the platform does not have. */
-export type RowState = CoverageState | 'in-file'
+/** Locale-file states, for keys the platform does not have. */
+export type RowState = CoverageState | 'in-file' | 'empty'
 
 export const COVERAGE_LABELS: Record<RowState, string> = {
   published: 'Published',
@@ -11,6 +11,7 @@ export const COVERAGE_LABELS: Record<RowState, string> = {
   outdated: 'Outdated',
   missing: 'Missing',
   'in-file': 'In file',
+  empty: 'Empty',
 }
 
 export interface CoverageEntry {
@@ -76,8 +77,10 @@ export function buildLocalTranslations(
   if (others.length === 0) return undefined
   return {
     entries: others.slice(0, limit).map((locale) => {
-      const text = texts[locale] || undefined
-      return { locale, state: text ? 'in-file' : 'missing', text }
+      const text: string | undefined = texts[locale]
+      const state: RowState =
+        text === undefined ? 'missing' : text === '' ? 'empty' : 'in-file'
+      return { locale, state, text }
     }),
     more: Math.max(0, others.length - limit),
     files: true,

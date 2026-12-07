@@ -91,12 +91,28 @@ export function escapeMarkdown(text: string): string {
   return text.replace(/[\\`*_{}[\]()#+\-.!|<>~&]/g, '\\$&')
 }
 
+export type BadgeTone = 'green' | 'blue' | 'orange' | 'grey' | 'muted'
+
+// VS Code's hover sanitizer keeps only color, background-color, display and
+// border-radius on a span, in this order, so padding comes from &nbsp;.
+const BADGE_STYLES: Record<BadgeTone, string> = {
+  green: 'color:#ffffff;background-color:#1f883d;border-radius:4px;',
+  blue: 'color:#ffffff;background-color:#0969da;border-radius:4px;',
+  orange: 'color:#ffffff;background-color:#9a6700;border-radius:4px;',
+  grey: 'color:#ffffff;background-color:#6e7781;border-radius:4px;',
+  muted: 'color:var(--vscode-descriptionForeground);',
+}
+
+export function badge(label: string, tone: BadgeTone): string {
+  return `<span style="${BADGE_STYLES[tone]}">&nbsp;${escapeMarkdown(label)}&nbsp;</span>`
+}
+
 const STATE_BADGES: Record<HoverLocale['state'], string> = {
-  local: '$(cloud-upload) Not pushed',
-  published: '$(pass) Published',
-  draft: '$(edit) Edited',
-  outdated: '$(warning) Outdated',
-  unpublished: '$(circle-large-outline) Not published',
+  local: badge('Not pushed', 'grey'),
+  published: badge('Published', 'green'),
+  draft: badge('Edited', 'blue'),
+  outdated: badge('Outdated', 'orange'),
+  unpublished: badge('Not published', 'muted'),
 }
 
 function quote(text: string | undefined) {
@@ -121,13 +137,13 @@ function localeSection(entry: HoverLocale, edit?: (locale: string) => string) {
 
 const TRANSLATION_TEXT_MAX = 40
 
-// Only `color` survives VS Code's hover sanitizer on a span.
-const COVERAGE_DOTS: Record<RowState, string> = {
-  published: '<span style="color:#3fb950;">$(circle-filled)</span>',
-  draft: '<span style="color:#58a6ff;">$(circle-filled)</span>',
-  outdated: '<span style="color:#d29922;">$(circle-filled)</span>',
-  missing: '$(circle-large-outline)',
-  'in-file': '<span style="color:#8b949e;">$(circle-filled)</span>',
+const ROW_BADGES: Record<RowState, string> = {
+  published: badge(COVERAGE_LABELS.published, 'green'),
+  draft: badge(COVERAGE_LABELS.draft, 'blue'),
+  outdated: badge(COVERAGE_LABELS.outdated, 'orange'),
+  missing: badge(COVERAGE_LABELS.missing, 'muted'),
+  'in-file': badge(COVERAGE_LABELS['in-file'], 'grey'),
+  empty: badge(COVERAGE_LABELS.empty, 'orange'),
 }
 
 function translationsSection(translations: Translations, url?: string) {
@@ -135,9 +151,11 @@ function translationsSection(translations: Translations, url?: string) {
     const text =
       entry.text === undefined
         ? '—'
-        : escapeMarkdown(truncate(entry.text, TRANSLATION_TEXT_MAX))
+        : entry.text === ''
+          ? '""'
+          : escapeMarkdown(truncate(entry.text, TRANSLATION_TEXT_MAX))
     const code = `**${escapeMarkdown(entry.locale.toUpperCase())}**`
-    return `${code} ${COVERAGE_DOTS[entry.state]} ${COVERAGE_LABELS[entry.state]}&nbsp;&nbsp;${text}`
+    return `${code} ${ROW_BADGES[entry.state]}&nbsp;&nbsp;${text}`
   })
   if (translations.more > 0) {
     const more = `… ${translations.more} more`

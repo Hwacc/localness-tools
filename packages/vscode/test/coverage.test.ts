@@ -65,9 +65,27 @@ describe('translations section', () => {
     ])
     const markdown = render(translations)
     expect(markdown).toContain('**Translations**')
-    expect(markdown).toContain('**FR** $(circle-large-outline) Missing')
-    expect(markdown).toContain('Outdated')
+    expect(markdown).toContain(
+      '**FR** <span style="color:var(--vscode-descriptionForeground);">&nbsp;Missing&nbsp;</span>',
+    )
+    expect(markdown).toContain('background-color:#9a6700;')
+    expect(markdown).toContain('&nbsp;Outdated&nbsp;')
+    expect(markdown).not.toContain('$(circle')
     expect(markdown).toContain('Hallo \\*x\\*')
+  })
+
+  it('renders every remote row state as a badge', () => {
+    const item = keyState({
+      de: entry('a', 'a'),
+      fr: entry('b', 'c'),
+    })
+    const markdown = render(buildTranslations(item, ['de', 'fr'], []))
+    expect(markdown).toMatch(
+      /\*\*DE\*\* <span[^>]*#1f883d[^>]*>&nbsp;Published&nbsp;/,
+    )
+    expect(markdown).toMatch(
+      /\*\*FR\*\* <span[^>]*#0969da[^>]*>&nbsp;Draft&nbsp;/,
+    )
   })
 
   it('truncates long text and shows a dash for none', () => {
@@ -105,7 +123,7 @@ describe('local translations section', () => {
       translations,
     })
 
-  it('marks In file and Missing, empty text counting as missing', () => {
+  it('marks In file, Empty and Missing', () => {
     const markdown = render(
       buildLocalTranslations(
         { en: 'New', ja: 'こんにちは', fr: '', de: 'Hallo *x*' },
@@ -116,13 +134,15 @@ describe('local translations section', () => {
     )
     expect(markdown).toContain('**Translations (locale files)**')
     expect(markdown).toContain(
-      '**JA** <span style="color:#8b949e;">$(circle-filled)</span> In file&nbsp;&nbsp;こんにちは',
+      '**JA** <span style="color:#ffffff;background-color:#6e7781;border-radius:4px;">&nbsp;In file&nbsp;</span>&nbsp;&nbsp;こんにちは',
     )
     expect(markdown).toContain('Hallo \\*x\\*')
     expect(markdown).toContain(
-      '**FR** $(circle-large-outline) Missing&nbsp;&nbsp;—',
+      '**FR** <span style="color:#ffffff;background-color:#9a6700;border-radius:4px;">&nbsp;Empty&nbsp;</span>&nbsp;&nbsp;""',
     )
-    expect(markdown).toContain('**ZH** $(circle-large-outline) Missing')
+    expect(markdown).toContain(
+      '**ZH** <span style="color:var(--vscode-descriptionForeground);">&nbsp;Missing&nbsp;</span>&nbsp;&nbsp;—',
+    )
     expect(markdown.indexOf('**DE**')).toBeLessThan(markdown.indexOf('**JA**'))
   })
 

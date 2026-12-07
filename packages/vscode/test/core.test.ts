@@ -22,6 +22,7 @@ import { filterByRelease, releaseChanges } from '../src/core/releases'
 import {
   buildHoverInfo,
   buildLocalHoverInfo,
+  badge,
   buildPrefixHoverInfo,
   escapeMarkdown,
   renderHoverMarkdown,
@@ -202,8 +203,13 @@ describe('hover', () => {
       /\*\*`app\.welcome`\*\* \[c\] \[\$\(link-external\)\]\(https:[^ ]+ "Open in Localness"\)/,
     )
     expect(sections[0]).toContain('Releases: v1 \\(\\#7\\), \\#9')
-    expect(sections[1]).toMatch(/^\*\*EN\*\* · Source.*Published.*\[e:en\]/)
-    expect(sections[2]).toMatch(/^\*\*JA\*\* · .*\$\(edit\) Edited.*\[e:ja\]/)
+    expect(sections[1]).toMatch(
+      /^\*\*EN\*\* · Source.*background-color:#1f883d;[^>]*>&nbsp;Published&nbsp;<\/span>.*\[e:en\]/,
+    )
+    expect(sections[2]).toMatch(
+      /^\*\*JA\*\* · .*background-color:#0969da;[^>]*>&nbsp;Edited&nbsp;<\/span>.*\[e:ja\]/,
+    )
+    expect(sections[1]).not.toContain('$(pass)')
     expect(sections[3]).toBe('[Other]')
     expect(
       renderHoverMarkdown(buildHoverInfo(bye, context)).split('\n\n---\n\n'),
@@ -237,8 +243,41 @@ describe('hover', () => {
     expect(sections[0]).not.toContain('Open in Localness')
     expect(sections[0]).toContain('Only in the locale files')
     expect(sections[0]).not.toContain('Releases')
-    expect(sections[1]).toMatch(/Not pushed/)
+    expect(sections[1]).toContain(
+      '<span style="color:#ffffff;background-color:#6e7781;border-radius:4px;">&nbsp;Not pushed&nbsp;</span>',
+    )
     expect(sections[2]).toContain('> 新しい')
+  })
+
+  it('renders outdated and not published detail badges', () => {
+    const item = state(8, 'app.x', {
+      en: { draftText: 'a', publishedText: 'a', state: 'outdated' },
+    })
+    const markdown = renderHoverMarkdown(buildHoverInfo(item, context))
+    expect(markdown).toContain('background-color:#9a6700;')
+    expect(markdown).toContain('&nbsp;Outdated&nbsp;')
+    const muted = markdown.match(
+      /<span style="([^"]*)">&nbsp;Not published&nbsp;<\/span>/,
+    )
+    expect(muted?.[1]).toBe('color:var(--vscode-descriptionForeground);')
+  })
+
+  describe('badge', () => {
+    const SANITIZER =
+      /^(color:(#[0-9a-fA-F]{3,8}|var\(--vscode-[\w-]+\));)?(background-color:(#[0-9a-fA-F]{3,8}|var\(--vscode-[\w-]+\));)?(display:inline-block;)?(border-radius:[0-9]+px;)?$/
+    const tones = ['green', 'blue', 'orange', 'grey', 'muted'] as const
+
+    it('keeps every style attribute within what the sanitizer allows', () => {
+      for (const tone of tones) {
+        const style = badge('X', tone).match(/style="([^"]*)"/)?.[1]
+        expect(style).toMatch(SANITIZER)
+        expect(style?.includes('background-color')).toBe(tone !== 'muted')
+      }
+    })
+
+    it('escapes the label', () => {
+      expect(badge('<b>*', 'grey')).toContain('&nbsp;\\<b\\>\\*&nbsp;')
+    })
   })
 
   it('marks a local key the project keeps local only', () => {
@@ -436,11 +475,13 @@ describe('localOnlyTexts', () => {
       entry('home.new', 'en', 'local-added', 'New'),
       entry('home.new', 'ja', 'local-added', '新しい'),
       entry('legacy.title', 'en', 'local-only', 'Legacy'),
+      entry('home.new', 'fr', 'local-added', ''),
+      entry('home.new', 'de', 'local-added', null),
       entry('home.gone', 'en', 'platform-deleted', 'Gone'),
       entry('home.title', 'en', 'local-changed', 'Title'),
     ])
     expect([...texts]).toEqual([
-      ['home.new', { en: 'New', ja: '新しい' }],
+      ['home.new', { en: 'New', ja: '新しい', fr: '' }],
       ['legacy.title', { en: 'Legacy' }],
     ])
   })
