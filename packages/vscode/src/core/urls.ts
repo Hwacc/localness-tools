@@ -11,6 +11,14 @@ export function isValidBaseUrl(value: string): boolean {
   }
 }
 
+export function projectUrl(input: {
+  baseUrl: string
+  projectId: number
+}): string {
+  const query = new URLSearchParams({ project: String(input.projectId) })
+  return `${trimBaseUrl(input.baseUrl)}/translations?${query}`
+}
+
 export function keyUrl(input: {
   baseUrl: string
   projectId: number

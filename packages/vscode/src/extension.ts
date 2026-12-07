@@ -9,7 +9,7 @@ import { registerHover } from './hover'
 import { registerSyncView } from './syncView'
 import { KeyMatcher } from './matcher'
 import { registerStatusBar } from './statusBar'
-import { registerTree } from './tree'
+import { registerRemoteView } from './remoteView'
 import { registerReleases } from './releases'
 import { registerReview } from './review'
 import { LocalChanges } from './localChanges'
@@ -59,7 +59,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.workspace.onDidChangeWorkspaceFolders(onFoldersChange),
     registerStatusBar(controller, changes, configs),
     registerSyncView(controller, changes, configs),
-    registerTree(controller, changes, context, configs),
+    registerRemoteView(controller, changes, context, configs),
     registerReleases(controller),
     registerHover(controller, matcher, changes),
     registerInlineHints(controller, matcher, changes),
