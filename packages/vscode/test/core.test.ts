@@ -427,10 +427,14 @@ describe('localOnlyTexts', () => {
     const texts = localOnlyTexts([
       entry('home.new', 'en', 'local-added', 'New'),
       entry('home.new', 'ja', 'local-added', '新しい'),
+      entry('legacy.title', 'en', 'local-only', 'Legacy'),
       entry('home.gone', 'en', 'platform-deleted', 'Gone'),
       entry('home.title', 'en', 'local-changed', 'Title'),
     ])
-    expect([...texts]).toEqual([['home.new', { en: 'New', ja: '新しい' }]])
+    expect([...texts]).toEqual([
+      ['home.new', { en: 'New', ja: '新しい' }],
+      ['legacy.title', { en: 'Legacy' }],
+    ])
   })
 })
 

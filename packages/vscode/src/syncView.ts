@@ -255,7 +255,7 @@ export function registerSyncView(
       entries.filter(
         (entry) => PUSH_KINDS.includes(entry.kind) && pushable(entry),
       ).length,
-      localOnlyTexts(entries),
+      localOnlyTexts(comparison?.entries ?? []),
     )
     changes.setDuplicates(duplicateMarks(entries), controller.config?.root)
     const dirs = new Set(comparison?.files.map((file) => file.dir))

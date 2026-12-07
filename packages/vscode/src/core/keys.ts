@@ -94,13 +94,18 @@ export function childKeys(keys: Iterable<string>, prefix: string): string[] {
     .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
 }
 
-/** Texts by locale of the keys the locale files add and the project lacks. */
+/** Texts by locale of the keys the locale files add and the project lacks, frozen or not. */
 export function localOnlyTexts(
   entries: readonly Pick<DiffEntry, 'key' | 'locale' | 'kind' | 'local'>[],
 ): Map<string, Record<string, string>> {
   const texts = new Map<string, Record<string, string>>()
   for (const entry of entries) {
-    if (entry.kind !== 'local-added' || entry.local === null) continue
+    if (
+      (entry.kind !== 'local-added' && entry.kind !== 'local-only') ||
+      entry.local === null
+    ) {
+      continue
+    }
     const locales = texts.get(entry.key) ?? {}
     locales[entry.locale] = entry.local
     texts.set(entry.key, locales)

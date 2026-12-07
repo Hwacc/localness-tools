@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Keys kept local only show their locale-file text on hover again, and no longer get "Key not found on remote".
+
 ## 0.3.2
 
 - The Local Files view has a **Kept local only** group: keys the project lists as local-only (`localness local-only`). They are never pushed unless named, and do not count in the badge.
