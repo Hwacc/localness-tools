@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.2
 
 - The Local Files view has a **Kept local only** group: keys the project lists as local-only (`localness local-only`). They are never pushed unless named, and do not count in the badge.
 - Matches the new `localness` CLI: local-only keys, and the adoption review page, which opens in the browser and is left alone by the editor tab handler.
