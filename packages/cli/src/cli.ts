@@ -3,7 +3,12 @@ import { createInterface } from 'node:readline/promises'
 import { run } from './run'
 
 async function prompt(question: string) {
-  const rl = createInterface({ input: process.stdin, output: process.stdout })
+  // ReadStream's async iterator (TReturn = undefined) is not assignable to
+  // NodeJS.ReadableStream under @types/node 26. The runtime stream is the one readline wants.
+  const rl = createInterface({
+    input: process.stdin as unknown as NodeJS.ReadableStream,
+    output: process.stdout,
+  })
   try {
     return await rl.question(question)
   } finally {
