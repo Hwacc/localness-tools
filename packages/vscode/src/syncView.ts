@@ -256,6 +256,11 @@ export function registerSyncView(
         (entry) => PUSH_KINDS.includes(entry.kind) && pushable(entry),
       ).length,
       localOnlyTexts(comparison?.entries ?? []),
+      new Set(
+        comparison?.entries
+          .filter((entry) => entry.kind === 'local-only')
+          .map((entry) => entry.key),
+      ),
     )
     changes.setDuplicates(duplicateMarks(entries), controller.config?.root)
     const dirs = new Set(comparison?.files.map((file) => file.dir))

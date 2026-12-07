@@ -82,7 +82,14 @@ class KeyTreeProvider implements vscode.TreeDataProvider<Node> {
       const text = data && local?.[data.displayLocale]
       item.description = text ? truncate(text, 60) : undefined
       if (data && local) {
-        item.tooltip = hoverMarkdown(buildLocalHoverInfo(key, local, data))
+        item.tooltip = hoverMarkdown(
+          buildLocalHoverInfo(
+            key,
+            local,
+            data,
+            this.changes.keptLocal.has(key),
+          ),
+        )
       }
     } else {
       item.id = `key:${state.id}`

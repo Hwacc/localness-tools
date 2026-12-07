@@ -27,6 +27,8 @@ export interface HoverInfo {
   releases: string[]
   /** Absent while the key is only in the locale files. */
   url?: string
+  /** A local key the project keeps out of pushes (`localness local-only`). */
+  keptLocal?: boolean
 }
 
 /** Links the editor adds; plain Markdown so the renderer stays testable. */
@@ -64,6 +66,7 @@ export function buildLocalHoverInfo(
   key: string,
   texts: Readonly<Record<string, string>>,
   context: Pick<HoverContext, 'sourceLocale' | 'displayLocale'>,
+  keptLocal = false,
 ): HoverInfo {
   const locales = [...new Set([context.sourceLocale, context.displayLocale])]
   return {
@@ -77,6 +80,7 @@ export function buildLocalHoverInfo(
     })),
     draft: false,
     releases: [],
+    keptLocal,
   }
 }
 
@@ -132,7 +136,11 @@ export function renderHoverMarkdown(
       : 'none'
   const head = info.url
     ? `${title.join('&nbsp;&nbsp;&nbsp;')}  \nReleases: ${releases}`
-    : `${title.join('&nbsp;&nbsp;&nbsp;')}  \nOnly in the locale files`
+    : `${title.join('&nbsp;&nbsp;&nbsp;')}  \n${
+        info.keptLocal
+          ? '$(lock) Kept local only: never pushed unless named'
+          : 'Only in the locale files'
+      }`
   return [
     head,
     ...info.locales.map((entry) => localeSection(entry, links.edit)),

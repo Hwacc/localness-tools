@@ -19,6 +19,8 @@ export class LocalChanges implements vscode.Disposable {
   pushable = 0
   /** Texts by locale of the keys only the locale files have. */
   localOnly: ReadonlyMap<string, Readonly<Record<string, string>>> = new Map()
+  /** Those of them the project keeps out of pushes. */
+  keptLocal: ReadonlySet<string> = new Set()
 
   /** Locale-file keys whose texts differ between directories. */
   duplicates: readonly DuplicateMark[] = []
@@ -27,16 +29,20 @@ export class LocalChanges implements vscode.Disposable {
     count: number,
     pushable: number,
     localOnly: ReadonlyMap<string, Readonly<Record<string, string>>>,
+    keptLocal: ReadonlySet<string>,
   ) {
     if (
       count === this.count &&
       pushable === this.pushable &&
-      sameTexts(localOnly, this.localOnly)
+      sameTexts(localOnly, this.localOnly) &&
+      keptLocal.size === this.keptLocal.size &&
+      [...keptLocal].every((key) => this.keptLocal.has(key))
     )
       return
     this.count = count
     this.pushable = pushable
     this.localOnly = localOnly
+    this.keptLocal = keptLocal
     this.#emitter.fire()
   }
 

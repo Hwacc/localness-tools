@@ -241,6 +241,14 @@ describe('hover', () => {
     expect(sections[2]).toContain('> 新しい')
   })
 
+  it('marks a local key the project keeps local only', () => {
+    const [head] = renderHoverMarkdown(
+      buildLocalHoverInfo('legacy.title', { en: 'Legacy' }, context, true),
+    ).split('\n\n---\n\n')
+    expect(head).toContain('Kept local only')
+    expect(head).not.toContain('Only in the locale files')
+  })
+
   it('lists the keys below a prefix in the display locale, up to a limit', () => {
     const index = buildIndex([
       state(4, 'list.0.title', {

@@ -120,7 +120,14 @@ export function registerHover(
         const local = changes.localOnly.get(hit.key)
         if (local) {
           return new vscode.Hover(
-            hoverMarkdown(buildLocalHoverInfo(hit.key, local, data)),
+            hoverMarkdown(
+              buildLocalHoverInfo(
+                hit.key,
+                local,
+                data,
+                changes.keptLocal.has(hit.key),
+              ),
+            ),
             hit.range,
           )
         }
