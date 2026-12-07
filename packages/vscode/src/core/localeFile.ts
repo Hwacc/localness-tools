@@ -4,6 +4,8 @@ function escapeRegExp(text: string) {
 
 export interface KeyedLocaleFile {
   locale: string
+  /** The configured directory; a file of another locale holding the key hints which one. */
+  dir?: string
   content: { entries: object }
 }
 
@@ -14,8 +16,9 @@ export type LocaleFileChoice<File> =
 
 /**
  * The file to show `key` in: the first of `locales` that has it (several
- * files: pick). Without a holder, the first file of `locales`, or of any
- * locale with `anyFallback`, flagged `missing`.
+ * files: pick). Without a holder, the file of `locales` (or of any locale
+ * with `anyFallback`) in the directory where another locale holds the key,
+ * else the first, flagged `missing`.
  */
 export function chooseLocaleFile<File extends KeyedLocaleFile>(
   files: readonly File[],
@@ -32,7 +35,14 @@ export function chooseLocaleFile<File extends KeyedLocaleFile>(
     }
     if (holding.length > 1) return { kind: 'pick', files: holding }
   }
-  const file = files.find((one) => anyFallback || locales.includes(one.locale))
+  const candidates = files.filter(
+    (one) => anyFallback || locales.includes(one.locale),
+  )
+  const holderDirs = new Set(
+    files.filter((one) => key in one.content.entries).map((one) => one.dir),
+  )
+  const file =
+    candidates.find((one) => holderDirs.has(one.dir)) ?? candidates[0]
   return file ? { kind: 'open', file, missing: true } : { kind: 'none' }
 }
 

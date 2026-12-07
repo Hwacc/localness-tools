@@ -37,7 +37,11 @@ export async function openKeyInLocaleFile(
     const locales = locale
       ? [locale]
       : [...new Set([data.displayLocale, data.sourceLocale])]
-    const files = (await readLocalFiles(loaded, locales)).files.filter(
+    // With a locale, the source and display files only hint the key's directory.
+    const read = [
+      ...new Set([...locales, data.displayLocale, data.sourceLocale]),
+    ]
+    const files = (await readLocalFiles(loaded, read)).files.filter(
       (file) => file.source !== null,
     )
     const choice = chooseLocaleFile(files, key, locales, !locale)

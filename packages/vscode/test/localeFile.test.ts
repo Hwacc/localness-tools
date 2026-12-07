@@ -35,6 +35,17 @@ describe('chooseLocaleFile', () => {
     expect(choice).toMatchObject({ missing: true })
   })
 
+  it('prefers the directory where another locale holds the key', () => {
+    const byDir = [
+      { ...file('fr', 'a/fr.json'), dir: 'a' },
+      { ...file('fr', 'b/fr.json'), dir: 'b' },
+      { ...file('en', 'b/en.json', 'k'), dir: 'b' },
+    ]
+    const choice = chooseLocaleFile(byDir, 'k', ['fr'], false)
+    expect(choice.kind === 'open' && choice.file.path).toBe('b/fr.json')
+    expect(choice).toMatchObject({ missing: true })
+  })
+
   it('has nothing when the locale has no file', () => {
     expect(chooseLocaleFile(files, 'k', ['de'], false)).toEqual({
       kind: 'none',
