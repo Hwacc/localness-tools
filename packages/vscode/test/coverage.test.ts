@@ -111,6 +111,27 @@ describe('translations section', () => {
     expect(buildTranslations(state, ['en', 'ja'], ['en', 'ja'])).toBeUndefined()
     expect(render(undefined)).not.toContain('Translations')
   })
+
+  it('adds a row action per listed locale, not to the folded rest', () => {
+    const codes = Array.from({ length: 12 }, (_, i) => `l${i}`)
+    const markdown = renderHoverMarkdown(
+      {
+        key: 'home.title',
+        locales: [],
+        draft: false,
+        releases: [],
+        url: 'https://x.test/k/1',
+        translations: buildTranslations(state, codes, []),
+      },
+      { row: (locale) => `[edit:${locale}]` },
+    )
+    for (const code of codes.slice(0, 10)) {
+      expect(markdown).toMatch(new RegExp(`\\[edit:${code}\\](  \\n|$)`, 'm'))
+    }
+    expect(markdown).not.toContain('[edit:l10]')
+    expect(markdown).toContain('… 2 more')
+    expect(markdown).not.toMatch(/… 2 more.*edit:/)
+  })
 })
 
 describe('local translations section', () => {
@@ -156,6 +177,37 @@ describe('local translations section', () => {
     expect(translations?.entries.map((item) => item.locale)).toEqual(['de'])
     expect(buildLocalTranslations({}, ['en'], ['en'], ['en'])).toBeUndefined()
     expect(buildLocalTranslations({}, ['en', 'fr'], [], ['en'])).toBeUndefined()
+  })
+
+  it('adds the row action to every row, including Missing and Empty', () => {
+    const markdown = renderHoverMarkdown(
+      {
+        key: 'app.new',
+        locales: [
+          {
+            locale: 'en',
+            isSource: true,
+            text: 'New',
+            published: undefined,
+            state: 'local',
+          },
+        ],
+        draft: false,
+        releases: [],
+        translations: buildLocalTranslations(
+          { en: 'New', fr: '' },
+          ['en', 'fr', 'zh'],
+          ['en', 'fr', 'zh'],
+          ['en'],
+        ),
+      },
+      { edit: (l) => `[file:${l}]`, row: (l) => `[row:${l}]` },
+    )
+    const [, source, translations] = markdown.split('\n\n---\n\n')
+    expect(source).toContain('[file:en]')
+    expect(translations).toMatch(/\*\*FR\*\*.*Empty.*\[row:fr\]/)
+    expect(translations).toMatch(/\*\*ZH\*\*.*Missing.*\[row:zh\]/)
+    expect(markdown).not.toContain('Edit locales')
   })
 
   it('folds past ten locales into plain text', () => {

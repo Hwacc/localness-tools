@@ -2,6 +2,40 @@ function escapeRegExp(text: string) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+export interface KeyedLocaleFile {
+  locale: string
+  content: { entries: object }
+}
+
+export type LocaleFileChoice<File> =
+  | { kind: 'open'; file: File; missing: boolean }
+  | { kind: 'pick'; files: File[] }
+  | { kind: 'none' }
+
+/**
+ * The file to show `key` in: the first of `locales` that has it (several
+ * files: pick). Without a holder, the first file of `locales`, or of any
+ * locale with `anyFallback`, flagged `missing`.
+ */
+export function chooseLocaleFile<File extends KeyedLocaleFile>(
+  files: readonly File[],
+  key: string,
+  locales: readonly string[],
+  anyFallback: boolean,
+): LocaleFileChoice<File> {
+  for (const locale of locales) {
+    const holding = files.filter(
+      (file) => file.locale === locale && key in file.content.entries,
+    )
+    if (holding.length === 1) {
+      return { kind: 'open', file: holding[0]!, missing: false }
+    }
+    if (holding.length > 1) return { kind: 'pick', files: holding }
+  }
+  const file = files.find((one) => anyFallback || locales.includes(one.locale))
+  return file ? { kind: 'open', file, missing: true } : { kind: 'none' }
+}
+
 /** Where `key` is written in a flat or nested JSON file, best effort. */
 export function findKey(source: string, key: string) {
   const property = (name: string, from: number) => {

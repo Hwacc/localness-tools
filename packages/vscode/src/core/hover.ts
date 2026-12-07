@@ -37,6 +37,8 @@ export interface HoverInfo {
 /** Links the editor adds; plain Markdown so the renderer stays testable. */
 export interface HoverLinks {
   edit?: (locale: string) => string
+  /** Action at the end of each Translations row. */
+  row?: (locale: string) => string
   /** Icon buttons after the key name. */
   title?: readonly string[]
   footer?: readonly string[]
@@ -146,7 +148,11 @@ const ROW_BADGES: Record<RowState, string> = {
   empty: badge(COVERAGE_LABELS.empty, 'orange'),
 }
 
-function translationsSection(translations: Translations, url?: string) {
+function translationsSection(
+  translations: Translations,
+  url?: string,
+  row?: (locale: string) => string,
+) {
   const lines = translations.entries.map((entry) => {
     const text =
       entry.text === undefined
@@ -155,7 +161,8 @@ function translationsSection(translations: Translations, url?: string) {
           ? '""'
           : escapeMarkdown(truncate(entry.text, TRANSLATION_TEXT_MAX))
     const code = `**${escapeMarkdown(entry.locale.toUpperCase())}**`
-    return `${code} ${ROW_BADGES[entry.state]}&nbsp;&nbsp;${text}`
+    const action = row ? `&nbsp;&nbsp;${row(entry.locale)}` : ''
+    return `${code} ${ROW_BADGES[entry.state]}&nbsp;&nbsp;${text}${action}`
   })
   if (translations.more > 0) {
     const more = `… ${translations.more} more`
@@ -196,7 +203,7 @@ export function renderHoverMarkdown(
     head,
     ...info.locales.map((entry) => localeSection(entry, links.edit)),
     ...(info.translations
-      ? [translationsSection(info.translations, info.url)]
+      ? [translationsSection(info.translations, info.url, links.row)]
       : []),
     ...(links.footer?.length ? [links.footer.join(' · ')] : []),
   ].join('\n\n---\n\n')

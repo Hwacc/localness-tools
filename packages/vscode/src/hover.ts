@@ -54,7 +54,25 @@ function commandLink(
   return `[${label}](command:${command}?${args} "${title}")`
 }
 
+const editLink = (key: string, locale: string) =>
+  commandLink(
+    '$(edit)',
+    'localness.editTranslation',
+    { key, locale },
+    `Edit ${locale}`,
+  )
+
+const fileLink = (key: string, locale: string) =>
+  commandLink(
+    '$(go-to-file)',
+    'localness.openLocalFile',
+    { key, locale },
+    `Open in the ${locale} locale file`,
+  )
+
 const LOCAL_LINKS = (key: string) => ({
+  edit: (locale: string) => fileLink(key, locale),
+  row: (locale: string) => fileLink(key, locale),
   title: [commandLink('$(copy)', 'localness.copyKey', { key }, 'Copy key')],
   footer: [
     commandLink(
@@ -74,19 +92,14 @@ export function hoverMarkdown(info: HoverInfo) {
       info.url === undefined
         ? LOCAL_LINKS(key)
         : {
-            edit: (locale) =>
-              commandLink(
-                '$(edit)',
-                'localness.editTranslation',
-                { key, locale },
-                `Edit ${locale}`,
-              ),
+            edit: (locale) => editLink(key, locale),
+            row: (locale) => editLink(key, locale),
             title: [
               commandLink('$(copy)', 'localness.copyKey', { key }, 'Copy key'),
             ],
             footer: [
               commandLink(
-                '$(globe) Other locales…',
+                '$(globe) Edit locales…',
                 'localness.editTranslation',
                 { key },
                 'Edit any locale of this key',
@@ -109,6 +122,7 @@ export function hoverMarkdown(info: HoverInfo) {
       'localness.copyKey',
       'localness.editReleases',
       'localness.sync.pushKey',
+      'localness.openLocalFile',
     ],
   }
   return markdown
