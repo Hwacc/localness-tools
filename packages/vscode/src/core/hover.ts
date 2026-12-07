@@ -1,5 +1,10 @@
 import type { DeliveryKeyState, DeliveryLocaleStateName } from '@localness/sdk'
 import { localeName } from './locales'
+import {
+  COVERAGE_LABELS,
+  type CoverageState,
+  type Translations,
+} from './coverage'
 import { childKeys, publishedBehind, stateFor, textFor, truncate } from './keys'
 
 export interface HoverContext {
@@ -29,6 +34,8 @@ export interface HoverInfo {
   url?: string
   /** A local key the project keeps out of pushes (`localness local-only`). */
   keptLocal?: boolean
+  /** The key's other project locales, once fetched. */
+  translations?: Translations
 }
 
 /** Links the editor adds; plain Markdown so the renderer stays testable. */
@@ -116,6 +123,32 @@ function localeSection(entry: HoverLocale, edit?: (locale: string) => string) {
   return `${header}\n\n${body.join('\n')}`
 }
 
+const TRANSLATION_TEXT_MAX = 40
+
+// Only `color` survives VS Code's hover sanitizer on a span.
+const COVERAGE_DOTS: Record<CoverageState, string> = {
+  published: '<span style="color:#3fb950;">$(circle-filled)</span>',
+  draft: '<span style="color:#58a6ff;">$(circle-filled)</span>',
+  outdated: '<span style="color:#d29922;">$(circle-filled)</span>',
+  missing: '$(circle-large-outline)',
+}
+
+function translationsSection(translations: Translations, url?: string) {
+  const lines = translations.entries.map((entry) => {
+    const text =
+      entry.text === undefined
+        ? '—'
+        : escapeMarkdown(truncate(entry.text, TRANSLATION_TEXT_MAX))
+    const code = `**${escapeMarkdown(entry.locale.toUpperCase())}**`
+    return `${code} ${COVERAGE_DOTS[entry.state]} ${COVERAGE_LABELS[entry.state]}&nbsp;&nbsp;${text}`
+  })
+  if (translations.more > 0) {
+    const more = `… ${translations.more} more`
+    lines.push(url ? `[${more}](${url} "Open in Localness")` : more)
+  }
+  return `**Translations**\n\n${lines.join('  \n')}`
+}
+
 export function renderHoverMarkdown(
   info: HoverInfo,
   links: HoverLinks = {},
@@ -144,6 +177,9 @@ export function renderHoverMarkdown(
   return [
     head,
     ...info.locales.map((entry) => localeSection(entry, links.edit)),
+    ...(info.translations
+      ? [translationsSection(info.translations, info.url)]
+      : []),
     ...(links.footer?.length ? [links.footer.join(' · ')] : []),
   ].join('\n\n---\n\n')
 }

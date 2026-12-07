@@ -1,6 +1,7 @@
 import * as vscode from 'vscode'
 import type { DataController } from './controller'
 import type { ProjectData } from './core/data'
+import { buildTranslations } from './core/coverage'
 import {
   buildHoverInfo,
   buildLocalHoverInfo,
@@ -15,12 +16,16 @@ import type { LocalChanges } from './localChanges'
 import type { KeyMatcher } from './matcher'
 import { readSettings } from './settings'
 
+export const COVERAGE_TIMEOUT_MS = 1000
+
+/** Cached coverage when present, else the key's hover info without it. */
 export function hoverInfoFor(
   controller: DataController,
   data: ProjectData,
   state: DeliveryKeyState,
+  coverage: DeliveryKeyState | undefined = controller.coverage.peek(state.key),
 ): HoverInfo {
-  return buildHoverInfo(state, {
+  const info = buildHoverInfo(state, {
     sourceLocale: data.sourceLocale,
     displayLocale: data.displayLocale,
     releaseNames: data.releaseNames,
@@ -30,6 +35,13 @@ export function hoverInfoFor(
       keyId: state.id,
     }),
   })
+  if (coverage) {
+    info.translations = buildTranslations(coverage, data.locales, [
+      data.sourceLocale,
+      data.displayLocale,
+    ])
+  }
+  return info
 }
 
 function commandLink(
@@ -108,7 +120,7 @@ export function registerHover(
   changes: LocalChanges,
 ): vscode.Disposable {
   const provider: vscode.HoverProvider = {
-    provideHover(document, position) {
+    async provideHover(document, position, token) {
       const data = controller.data
       if (!data) return undefined
       const hit = matcher
@@ -145,10 +157,21 @@ export function registerHover(
         markdown.supportHtml = true
         return new vscode.Hover(markdown, hit.range)
       }
-      return new vscode.Hover(
-        hoverMarkdown(hoverInfoFor(controller, data, state)),
-        hit.range,
-      )
+      const abort = new AbortController()
+      const cancelled = token.onCancellationRequested(() => abort.abort())
+      try {
+        const coverage = await controller.coverage.get(
+          hit.key,
+          COVERAGE_TIMEOUT_MS,
+          abort.signal,
+        )
+        return new vscode.Hover(
+          hoverMarkdown(hoverInfoFor(controller, data, state, coverage)),
+          hit.range,
+        )
+      } finally {
+        cancelled.dispose()
+      }
     },
   }
 

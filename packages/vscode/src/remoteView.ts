@@ -13,7 +13,7 @@ import {
   splitLargeGroup,
 } from './core/remote'
 import { projectUrl } from './core/urls'
-import { hoverInfoFor, hoverMarkdown } from './hover'
+import { COVERAGE_TIMEOUT_MS, hoverInfoFor, hoverMarkdown } from './hover'
 import type { LocalChanges } from './localChanges'
 
 interface KeyItem {
@@ -171,6 +171,32 @@ class RemoteTreeProvider implements vscode.TreeDataProvider<Node> {
         STATE_ICONS[stateFor(state, data.displayLocale)],
       )
       item.tooltip = hoverMarkdown(hoverInfoFor(this.controller, data, state))
+    }
+    return item
+  }
+
+  async resolveTreeItem(
+    item: vscode.TreeItem,
+    node: Node,
+    token: vscode.CancellationToken,
+  ): Promise<vscode.TreeItem> {
+    const data = this.controller.data
+    if (node.type !== 'key' || !data) return item
+    const abort = new AbortController()
+    const cancelled = token.onCancellationRequested(() => abort.abort())
+    try {
+      const coverage = await this.controller.coverage.get(
+        node.key,
+        COVERAGE_TIMEOUT_MS,
+        abort.signal,
+      )
+      if (coverage) {
+        item.tooltip = hoverMarkdown(
+          hoverInfoFor(this.controller, data, node.state, coverage),
+        )
+      }
+    } finally {
+      cancelled.dispose()
     }
     return item
   }

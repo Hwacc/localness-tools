@@ -6,6 +6,7 @@
 - Keys only in the locale files, and keys kept local only, moved out of that view; they stay in Local Files, hovers, hints and diagnostics.
 - New **Pull to locale files** action on a key whose remote text differs from the locale files, and **Open project in Localness** in the view's title bar.
 - Large groups split by namespace above 50 keys and show 200 children at a time, with **Show N more…**.
+- The key hover and the Remote tooltip get a **Translations** section: the key's other project locales as Published, Draft, Outdated or Missing, fetched for the hovered key on demand and cached.
 
 ## 0.3.3
 

@@ -14,6 +14,7 @@ import {
 } from '@localness/sdk/sync'
 import { buildProjectData, resolveLocales, type ProjectData } from './core/data'
 import { configToFollow } from './core/configs'
+import { CoverageCache } from './core/coverage'
 import { describeError } from './core/errors'
 import { buildIndex, replaceKeyState } from './core/keys'
 import { trimBaseUrl } from './core/urls'
@@ -49,6 +50,14 @@ export class DataController implements vscode.Disposable {
   readonly #changed = new vscode.EventEmitter<void>()
   readonly onDidChange = this.#changed.event
   readonly #store: FileStore
+  /** Per-key states of every project locale, for the hover. */
+  readonly coverage = new CoverageCache(async (key) => {
+    const state = (await this.#client?.keyStates({ keys: [key] }))?.keys.find(
+      (item) => item.key === key,
+    )
+    if (!state) throw new Error(`Key not found: ${key}`)
+    return state
+  })
   #generation = 0
   #following = 0
   #status: Status = { kind: 'loading' }
@@ -111,6 +120,7 @@ export class DataController implements vscode.Disposable {
   #clear(status: Status) {
     this.#client = undefined
     this.#data = undefined
+    this.coverage.clear()
     this.#set(status)
   }
 
@@ -201,6 +211,7 @@ export class DataController implements vscode.Disposable {
         : await statesResource.load({ maxAgeMs, onRefresh, onError })
       if (stale()) return
 
+      this.coverage.clear()
       this.#data = buildProjectData(
         meta.value,
         states.value,
@@ -223,6 +234,7 @@ export class DataController implements vscode.Disposable {
   applyKeyState(state: DeliveryKeyState) {
     const data = this.#data
     if (!data) return
+    this.coverage.invalidate(state.key)
     const keys = replaceKeyState(data.keys, state)
     this.#data = { ...data, keys, index: buildIndex(keys) }
     this.#changed.fire()
